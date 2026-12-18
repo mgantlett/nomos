@@ -553,6 +553,18 @@ func EvaluateUnreachedFilesGate(rootDir string, baselineUnreached int) ([]string
 ### 4.8 Horizontal-Packing Readability Sensor
 `astdebt.ScanHorizontalPacking` rejects horizontal newline-golfing across non-test Go, TypeScript, JavaScript, Svelte, Python, brace-language, and CSS production files. It flags single-line multi-field type definitions, `>= 4`-parameter signatures exceeding `110` columns, and `>= 3`-key composite literals exceeding `90` columns. It also rejects multi-statement semicolon lines, control-flow one-line function bodies, and multi-property single-line CSS rules outside `@keyframes` stops. `sensorsummary.EvaluateNetNewHorizontalPackingFile` subtracts baseline findings so `CognitiveDebtGate` and `FastFileRadar` enforce strictly on net-new or modified lines.
 
+### 4.9 Held-Out 12-Language Brownfield Idiom & Oracle Ratchets
+External commit-replay audits across 12 code families govern seven brownfield precision and oracle invariants:
+
+1. **Polyglot Suite-Path Singularity:** `workspace.IsTestDirName` and `workspace.IsRepoTestPath` classify `test/`, `tests/`, `spec/`, `specs/`, `__tests__/`, and dot-qualified `*.Tests/` or `*.Specs/` directories as verification suites. `workspace.IsTestFileName` also recognizes `spec_*.rb`, `test_*.rb`, `*-test.c*`, `*_tests.c*`, and `*Specs.cs` files. Production LOC, package-mass, magic-string, and unchecked-error gates skip classified suite paths.
+2. **Brownfield Package-Mass Surgical Headroom:** Under `strict_mode: false`, `polygate.evaluateSingleDirPackageLOC` grants `+MaxFuncLOC` headroom above `baseLOC` on pre-existing monolith directories exceeding `max_package_loc`. Under `ratchet_mode: upstream`, pre-existing baseline directories bypass package-mass splits.
+3. **Brownfield Surgical Function Parity:** `polygate.FilterRatchetedComplexity` honors `IsUpstreamSurgicalRatchet` on baseline functions. Under standard brownfield ratchets, pre-existing functions with zero complexity growth receive `+5` LOC and `+3` file CDS surgical headroom.
+4. **Rust Error-Propagation Conservation:** `astdebt.CheckPolyglotUncheckedErrors` skips `let _ =` discards whose right-hand expression propagates `Err` via `?`, `try!(`, or `tri!(`. Bare unpropagated `let _ = call()` discards remain blocked.
+5. **Web Route Examples & External Markdown Links:** `sensorsummary.ScanOrphanedFixtures` excludes `src/routes/` and `app/routes/` route trees from `examples/` fixture candidacy and indexes polyglot `import` consumers. `BrokenWireGate` ignores parenthesized or bare external host links (`github.com/`, `gitlab.com/`, `bitbucket.org/`, `www.`) and ratchets baseline markdown lines.
+6. **Toolchain Skip Parity:** `GoToolchainGate` honors `NOMOS_SKIP_TOOLCHAIN_GATE=1` across Go and polyglot toolchain drivers.
+7. **Intent-Authorized External Oracles:** `ThresholdIntegrityGate` permits `INT-*` tasks to enroll or update non-empty `corpus_command` and `benchmark_ratchet.command` declarations in `nomos.yaml`. Substrate tasks and oracle clearing reject closed. `corpus_command` runs the offline 12-language held-out corpus suite, and `benchmark_ratchet` enforces a `~4ms` 12-language `polyast` latency and allocation budget.
+8. **Day-0 Baseline Envelope & PSR-12 PHP Width:** Under `strict_mode: false`, `polygate.ResolveThresholds` reads Day-0 `nomos.baseline.json` `baseline_envelope` bounds (`observed_max_file_loc`, `observed_max_func_loc`, `observed_max_complexity`, `observed_max_cds`) for unset threshold fields. Under `strict_mode: true`, `ResolveThresholds` ignores `nomos.baseline.json` and enforces statutory ceilings. `astdebt.ScanHorizontalPacking` enforces a `140`-column `wide_param_signature` limit on typed PHP declarations and `110` columns on other languages.
+
 ---
 
 ## 5. Table-Driven Verification Vectors
@@ -625,6 +637,8 @@ func EvaluateUnreachedFilesGate(rootDir string, baselineUnreached int) ([]string
 | `TC-PRESET-02` | `polyglot` | SQL DDL tables vs Go, Python, TS models and queries | `EvaluatePolyglotBoundaryPresets` extracts DDL columns and references | Phantom columns absent from SQL DDL fail | `FAIL` | `Cell 4.2 (contract_parity)` enforces SQL column parity |
 | `TC-PRESET-03` | `polyglot` | Protobuf messages and RPCs vs TS, Go, Python consumers | `EvaluatePolyglotBoundaryPresets` parses `.proto` messages and services | Undeclared RPCs and phantom message fields fail | `FAIL` | `Cell 4.2 (contract_parity)` enforces Protobuf consumer parity |
 | `TC-PRESET-04` | `polyglot` | Go and Python backend DTO structs vs polyglot consumers | `EvaluatePolyglotBoundaryPresets` compares backend tags against consumers | Phantom wire fields or missing required keys fail | `FAIL` | `Cell 4.2 (contract_parity)` enforces backend DTO parity |
+| `TC-POLY-008` | `polyglot` | Suite dirs, Rust `tri!`/`?`, route examples, URLs, surgical edits | `IsRepoTestPath`, `scanRustErrorDiscards`, `ScanOrphanedFixtures`, `BrokenWireGate`, ratchets | Clean idioms pass; genuine discards and monolith spikes reject | `PASS` | Held-out 12-language brownfield precision eliminates false positives |
+| `TC-BENCH-01` | `polyglot` | `INT-*` oracle enrollment, 12-language `corpus_command`, and `~4ms` `benchmark_ratchet` | `ThresholdIntegrityGate`, `EvaluateCorpusOracle`, `EvaluateBenchmarkRatchet` | `INT-*` enrolls; `SUB-*` fails; `~4ms` benchmark passes | `PASS` | External corpus and latency ratchet enforce zero regressions |
 
 ---
 
@@ -647,5 +661,7 @@ func EvaluateUnreachedFilesGate(rootDir string, baselineUnreached int) ([]string
 | Stylesheet reachability & 1,200-LOC ceiling (`FindUnimportedPolyglotModules`, `EvaluatePackageFanOutViolations`) | `substrate/src/nomos/modules/verify/polygate/gates_polyglot_arch.go`, `brownfield_ratchet_clones_slop.go` | `Cell 1.1 (max_file_loc)`, `Cell 6.3 (canonical_singularity)` |
 | Horizontal-packing, `gofmt_drift`, & `squished_top_level_decl` readability sensor (`ScanHorizontalPacking`, `EvaluateNetNewHorizontalPackingFile`) | `substrate/src/nomos/modules/verify/astdebt/horizontal_packing.go`, `sensorsummary/fast_radar_cwe_clones.go` | `Cell 1.1 (cognitive_debt)` |
 | Turnkey polyglot boundary parity presets (`PolyglotPresetRule`, `EvaluatePolyglotBoundaryPresets`) | `substrate/src/nomos/modules/verify/polygate/presets/evaluator.go`, `core/config/config.go` | `Cell 4.2 (contract_parity)` |
+| 12-language held-out brownfield ratchets (`IsRepoTestPath`, `FilterRatchetedComplexity`, `ScanOrphanedFixtures`) | `core/workspace/taxonomy.go`, `polygate/brownfield_ratchet.go`, `astdebt/gates_unchecked_polyglot.go`, `sensorsummary/orphan_fixtures.go` | `Cell 1.1`, `Cell 2.1`, `Cell 4.1`, `Cell 7.2` |
+| External `corpus_command` & `~4ms` `benchmark_ratchet` oracles (`BenchmarkPolyglot12LangCorpus`, `EvaluateBenchmarkRatchet`) | `substrate/src/nomos/modules/verify/polyast/polyast_bench_test.go`, `polygate/benchmark_ratchet.go`, `verify/gates_intent.go` | `Cell 2.2 (go_toolchain)`, `Cell 7.3 (threshold_integrity)` |
 
 Run `nomos verify` to execute all registered DoD quality gates and confirm exit code `0`.
