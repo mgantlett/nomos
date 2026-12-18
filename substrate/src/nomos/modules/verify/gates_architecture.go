@@ -209,7 +209,7 @@ func collectMagicStringDuplicates(ctx *vscope.VerifyContext, root, targetDir str
 	baseCounts := make(map[string]map[string]int)
 	fset := token.NewFileSet()
 	if wErr := vscope.WalkTargetFiles(ctx, targetDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil || info.IsDir() || !polygate.IsPolyglotTargetFile(path) {
+		if err != nil || info == nil || info.IsDir() || !polygate.IsPolyglotTargetFile(path) || workspace.IsRepoTestPath(root, path) {
 			return nil
 		}
 		polygate.CollectBaselineStringLiterals(ctx, targetDir, path, fset, baseCounts, collectPolyglotStringLiteralsFromBytes, collectGoStringLiteralsFromSrc)

@@ -51,7 +51,7 @@ func (g *CognitiveDebtGate) Evaluate(ctx *vscope.VerifyContext) (*vscope.GateRes
 			return nil
 		}
 		isCSS := strings.EqualFold(filepath.Ext(path), ".css") && !vscope.IsExcludedPolyglotDir(filepath.ToSlash(path))
-		isTarget := polygate.IsPolyglotTargetFile(path)
+		isTarget := polygate.IsPolyglotTargetFile(path) && !workspace.IsRepoTestPath(root, path)
 		if !isTarget && !isCSS {
 			return nil
 		}
@@ -122,7 +122,7 @@ func (g *ComplexityGate) Evaluate(ctx *vscope.VerifyContext) (*vscope.GateResult
 	thresh := polygate.ResolveThresholds(ctx)
 	var funcMetrics []astdebt.FunctionMetric
 	err := vscope.WalkTargetFiles(ctx, root, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil || !polygate.IsPolyglotTargetFile(path) {
+		if walkErr != nil || !polygate.IsPolyglotTargetFile(path) || workspace.IsRepoTestPath(root, path) {
 			return nil
 		}
 		rel := polygate.RelativeOrFullPath(root, path)

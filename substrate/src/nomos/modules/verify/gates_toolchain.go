@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/types"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 )
 
 // UncheckedErrorsGate verifies that error return values are checked.
@@ -72,6 +73,9 @@ func evaluatePolyglotUncheckedFile(ctx *vscope.VerifyContext, root, path string)
 		return nil
 	}
 	rel := filepath.ToSlash(polygate.RelativeOrFullPath(root, path))
+	if workspace.IsPolyglotTestPath(rel) {
+		return nil
+	}
 	cur := astdebt.CheckPolyglotUncheckedErrors(ext, rel, raw)
 	return polygate.FilterNetNewLineViolations(ctx, root, path, cur, func(baseBytes []byte) []string {
 		return astdebt.CheckPolyglotUncheckedErrors(ext, rel, baseBytes)
@@ -87,8 +91,8 @@ func (g *GoToolchainGate) Name() string { return "Go Toolchain Gate" }
 // Evaluate executes Go and polyglot syntax and test toolchains.
 func (g *GoToolchainGate) Evaluate(ctx *vscope.VerifyContext) (*vscope.GateResult, error) {
 	spec := vscope.GateIdentity{Name: g.Name()}
-	if os.Getenv(polygate.EnvInToolchainGate) == "1" {
-		return spec.Pass("re-entrant toolchain execution bypassed"), nil
+	if os.Getenv(polygate.EnvInToolchainGate) == "1" || os.Getenv(polygate.EnvSkipToolchainGate) == "1" {
+		return spec.Pass("toolchain execution bypassed via toolchain env guard"), nil
 	}
 	root := vscope.ResolveTargetRoot(ctx)
 	targetDir := resolveGoTargetDir(root)

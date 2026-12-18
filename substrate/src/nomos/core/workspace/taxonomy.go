@@ -124,7 +124,9 @@ var testFileSuffixes = []string{
 	".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx",
 	".test.js", ".spec.js", ".test.jsx", ".spec.jsx",
 	".test.mjs", ".spec.mjs", ".test.cjs", ".spec.cjs",
-	"test.java", "tests.java", "test.kt", "test.cs", "tests.cs", "test.php", "tests.php",
+	"test.java", "tests.java", "test.kt", "test.cs", "tests.cs", "specs.cs", "spec.cs",
+	"test.php", "tests.php",
+	"-test.c", "-test.cc", "-test.cpp", "_tests.c", "_tests.cc", "_tests.cpp",
 }
 
 var jsConfigSuffixes = []string{
@@ -242,7 +244,25 @@ func IsTypeDeclarationFile(relPath string) bool {
 
 // IsTestDirName reports whether name is a canonical unit/integration test directory segment.
 func IsTestDirName(name string) bool {
-	return testDirNames[strings.ToLower(strings.TrimSpace(name))]
+	low := strings.ToLower(strings.TrimSpace(name))
+	if testDirNames[low] {
+		return true
+	}
+	if len(low) <= 6 {
+		return false
+	}
+	return strings.HasSuffix(low, ".tests") || strings.HasSuffix(low, ".test") ||
+		strings.HasSuffix(low, ".specs") || strings.HasSuffix(low, ".spec")
+}
+
+// IsTestDirPath reports whether any segment in relDir is a canonical test directory.
+func IsTestDirPath(relDir string) bool {
+	for _, seg := range strings.Split(filepath.ToSlash(strings.TrimSpace(relDir)), "/") {
+		if IsTestDirName(seg) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestDirNames returns the canonical ordered test directory names.
@@ -253,7 +273,8 @@ func TestDirNames() []string {
 // IsTestFileName reports whether file basename name matches canonical polyglot test naming conventions.
 func IsTestFileName(name string) bool {
 	lower := strings.ToLower(filepath.Base(strings.TrimSpace(name)))
-	if strings.HasPrefix(lower, "test_") && strings.HasSuffix(lower, ".py") {
+	if (strings.HasPrefix(lower, "test_") || strings.HasPrefix(lower, "spec_")) &&
+		(strings.HasSuffix(lower, ".py") || strings.HasSuffix(lower, ".rb")) {
 		return true
 	}
 	for _, suf := range testFileSuffixes {
@@ -262,6 +283,19 @@ func IsTestFileName(name string) bool {
 		}
 	}
 	return false
+}
+
+// IsRepoTestPath reports whether targetPath inside root is a polyglot test file or resides in a test directory.
+func IsRepoTestPath(root, targetPath string) bool {
+	rel := strings.TrimSpace(targetPath)
+	if root != "" && filepath.IsAbs(rel) {
+		if r, err := filepath.Rel(root, rel); err == nil && !strings.HasPrefix(r, "..") {
+			rel = r
+		} else {
+			return IsTestFileName(rel)
+		}
+	}
+	return IsPolyglotTestPath(rel)
 }
 
 // IsPolyglotTestPath reports whether relPath is a test file by filename suffix/prefix or test directory segment.

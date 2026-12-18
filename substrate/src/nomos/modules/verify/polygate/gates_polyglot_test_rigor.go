@@ -66,6 +66,7 @@ func ResolveThresholds(ctx *vscope.VerifyContext) astdebt.Thresholds {
 			*dsts[i] = v
 		}
 	}
+	vscope.ApplyBaselineEnvelopeToUnset(ctx, cfg, dsts, vals)
 	if ct.MinCommentDensityPct >= 0 {
 		out.MinDocstringDensity = ct.MinCommentDensityPct
 	}

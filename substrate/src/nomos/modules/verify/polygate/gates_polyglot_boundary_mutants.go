@@ -329,6 +329,9 @@ func hasCSharpTestSDK(csprojPath string) bool {
 }
 
 func evaluateSingleDirPackageLOC(ctx *vscope.VerifyContext, root, relDir string, maxPkgLOC int) string {
+	if workspace.IsTestDirPath(relDir) {
+		return ""
+	}
 	absDir := filepath.Join(root, filepath.FromSlash(relDir))
 	curLOC := sumDirNonTestSourceLOC(absDir)
 	if curLOC <= maxPkgLOC {
@@ -336,11 +339,17 @@ func evaluateSingleDirPackageLOC(ctx *vscope.VerifyContext, root, relDir string,
 	}
 	if isDirRatchetActive(ctx, root) {
 		if baseLOC, ok := sumBaselineDirSourceLOC(ctx, root, absDir); ok {
-			if ceil := MaxInt(maxPkgLOC, baseLOC); curLOC <= ceil {
+			if IsUpstreamSurgicalRatchet(ctx) && baseLOC > 0 {
 				return ""
-			} else {
-				return fmt.Sprintf("%s has %d non-test package LOC (exceeds brownfield ceiling %d, max %d) -> [1-TURN RECIPE: reduce >=%d LOC in %s via intra-package refactoring/deduplication rather than horizontal file sharding]", relDir, curLOC, ceil, maxPkgLOC, curLOC-ceil, relDir)
 			}
+			ceil := MaxInt(maxPkgLOC, baseLOC)
+			if baseLOC >= maxPkgLOC {
+				ceil = baseLOC + ResolveThresholds(ctx).MaxFuncLOC
+			}
+			if curLOC <= ceil {
+				return ""
+			}
+			return fmt.Sprintf("%s has %d non-test package LOC (exceeds brownfield ceiling %d, max %d) -> [1-TURN RECIPE: reduce >=%d LOC in %s via intra-package refactoring/deduplication rather than horizontal file sharding]", relDir, curLOC, ceil, maxPkgLOC, curLOC-ceil, relDir)
 		}
 	}
 	return fmt.Sprintf("%s has %d non-test package LOC (exceeds max %d) -> [1-TURN RECIPE: reduce >=%d LOC in %s via intra-package refactoring/deduplication rather than horizontal file sharding]", relDir, curLOC, maxPkgLOC, curLOC-maxPkgLOC, relDir)

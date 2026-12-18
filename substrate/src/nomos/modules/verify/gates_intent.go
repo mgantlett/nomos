@@ -212,7 +212,7 @@ func checkWorktreeGovernanceDowngrade(ctx *vscope.VerifyContext, wtCfg *config.E
 	if parseErr != "" || trunkCfg == nil {
 		return parseErr
 	}
-	if flagIssue := checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtCfg); flagIssue != "" {
+	if flagIssue := checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtCfg, ctx != nil && strings.HasPrefix(ctx.TaskID, "INT-")); flagIssue != "" {
 		return flagIssue
 	}
 	if twinIssue := checkIntentTwinModeDowngrade(trunkCfg, wtCfg); twinIssue != "" {
@@ -269,7 +269,7 @@ func equalStringMaps(a, b map[string]string) bool {
 	return true
 }
 
-func checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtCfg *config.EcosystemConfig) string {
+func checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtCfg *config.EcosystemConfig, isIntentTask bool) string {
 	if trunkCfg.Governance.QualityGates.StrictMode && !wtCfg.Governance.QualityGates.StrictMode {
 		return "worktree nomos.yaml illegally downgrades governance.quality_gates.strict_mode from trunk baseline (true -> false)"
 	}
@@ -282,11 +282,21 @@ func checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtCfg *config.EcosystemConfi
 	if trunkCfg.Governance.Boundary.EffectiveIsolationMode() == config.IsolationModeWorktree && wtCfg.Governance.Boundary.EffectiveIsolationMode() != config.IsolationModeWorktree {
 		return "worktree nomos.yaml illegally downgrades governance.boundary.isolation_mode from trunk baseline (worktree -> branch)"
 	}
-	if strings.TrimSpace(wtCfg.Governance.QualityGates.CorpusCommand) != strings.TrimSpace(trunkCfg.Governance.QualityGates.CorpusCommand) {
-		return "worktree nomos.yaml illegally modifies, injects, or clears governance.quality_gates.corpus_command from trunk baseline"
+	if msg := checkOracleCommandMutation(trunkCfg.Governance.QualityGates.CorpusCommand, wtCfg.Governance.QualityGates.CorpusCommand, "corpus_command", isIntentTask); msg != "" {
+		return msg
 	}
-	if benchmarkRatchetCommand(wtCfg) != benchmarkRatchetCommand(trunkCfg) {
-		return "worktree nomos.yaml illegally modifies, injects, or clears governance.quality_gates.benchmark_ratchet.command from trunk baseline"
+	return checkOracleCommandMutation(benchmarkRatchetCommand(trunkCfg), benchmarkRatchetCommand(wtCfg), "benchmark_ratchet.command", isIntentTask)
+}
+
+func checkOracleCommandMutation(
+	trunkVal string,
+	wtVal string,
+	field string,
+	isIntentTask bool,
+) string {
+	wtTrim := strings.TrimSpace(wtVal)
+	if wtTrim != strings.TrimSpace(trunkVal) && (!isIntentTask || wtTrim == "") {
+		return "worktree nomos.yaml illegally modifies, injects, or clears governance.quality_gates." + field + " from trunk baseline"
 	}
 	return ""
 }

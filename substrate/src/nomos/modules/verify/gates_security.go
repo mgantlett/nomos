@@ -237,7 +237,10 @@ func scanBrokenLinksScoped(ctx *vscope.VerifyContext, root string) ([]string, er
 			continue
 		}
 		if data, rErr := vscope.MemoizedReadFile(ctx, path); rErr == nil {
-			broken = append(broken, checkLinksInContent(root, path, string(data), mdLinkRegex)...)
+			cur := checkLinksInContent(root, path, string(data), mdLinkRegex)
+			broken = append(broken, polygate.FilterNetNewLineViolations(ctx, root, path, cur, func(baseBytes []byte) []string {
+				return checkLinksInContent(root, path, string(baseBytes), mdLinkRegex)
+			})...)
 		}
 	}
 	return broken, nil
@@ -269,11 +272,13 @@ func checkLinksInContent(root, path, content string, linkRegex *regexp.Regexp) [
 }
 
 func isIgnoredLinkTarget(target string) bool {
-	return strings.HasPrefix(target, "http://") ||
-		strings.HasPrefix(target, "https://") ||
-		strings.HasPrefix(target, "file://") ||
-		strings.HasPrefix(target, "mailto:") ||
-		strings.HasPrefix(target, "#")
+	t := strings.TrimSpace(strings.TrimLeft(target, "(<"))
+	for _, p := range []string{"http://", "https://", "file://", "mailto:", "#", "//", "github.com/", "gitlab.com/", "bitbucket.org/", "www."} {
+		if strings.HasPrefix(t, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // ConfigImmutabilityGate ensures substrate tasks do not mutate intent config (Cell 7.1, Law 7).

@@ -66,6 +66,8 @@ func countColonedParts(parts []string) int {
 	return n
 }
 
+const packingWideParamColsPHP = 140
+
 func scanPolyglotCodePacking(relPath, lang, src string, lineOffset int) []HorizontalPackingFinding {
 	origLines := strings.Split(src, "\n")
 	cleanLines := strings.Split(polyast.StripSourceForPhysics(lang, src), "\n")
@@ -80,7 +82,7 @@ func scanPolyglotCodePacking(relPath, lang, src string, lineOffset int) []Horizo
 		if isPolyglotSingleLineType(trimmed) {
 			out = append(out, newPackingFinding(relPath, lineNo, "single_line_type_fields", origLines[i], "put one field or member per line inside type/interface/struct declarations"))
 		}
-		if isPolyglotWideParamSig(trimmed, cols) {
+		if isPolyglotWideParamSig(lang, trimmed, cols) {
 			out = append(out, newPackingFinding(relPath, lineNo, "wide_param_signature", origLines[i], "wrap multi-parameter signatures vertically onto multiple lines"))
 		}
 		if isPolyglotPackedFuncBody(trimmed) {
@@ -102,8 +104,12 @@ func isPolyglotSingleLineType(trimmed string) bool {
 	return isType && ok && len(splitTopLevelNonEmpty(inner, ';', ',')) >= 2
 }
 
-func isPolyglotWideParamSig(trimmed string, cols int) bool {
-	if cols <= packingWideParamCols {
+func isPolyglotWideParamSig(lang, trimmed string, cols int) bool {
+	maxCols := packingWideParamCols
+	if lang == "php" {
+		maxCols = packingWideParamColsPHP
+	}
+	if cols <= maxCols {
 		return false
 	}
 	isSig := strings.Contains(trimmed, "function ") || strings.HasPrefix(trimmed, "def ") ||

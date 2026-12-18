@@ -278,13 +278,17 @@ func scanRustErrorDiscards(relPath, text string) []string {
 		if strings.Contains(line, "//") {
 			continue
 		}
-		if m := rustLetBlankCallRe.FindStringSubmatch(line); len(m) > 1 && !isIgnoredRustBlankCall(m[1]) {
+		if m := rustLetBlankCallRe.FindStringSubmatch(line); len(m) > 1 && !isIgnoredRustBlankCall(m[1]) && !rustLinePropagatesErr(line) {
 			out = append(out, fmt.Sprintf("%s:%d: discarded call result via let _ =", relPath, idx+1))
 		} else if rustEmptyErrArmRe.MatchString(line) {
 			out = append(out, fmt.Sprintf("%s:%d: silent Err(_) match arm discard", relPath, idx+1))
 		}
 	}
 	return out
+}
+
+func rustLinePropagatesErr(line string) bool {
+	return strings.Contains(line, "?") || strings.Contains(line, "tri!(") || strings.Contains(line, "try!(")
 }
 
 func isIgnoredRustBlankCall(callee string) bool {

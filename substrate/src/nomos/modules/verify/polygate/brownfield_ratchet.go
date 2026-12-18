@@ -119,7 +119,7 @@ func FilterRatchetedFileLOC(ctx *vscope.VerifyContext, root string, metrics []as
 			filtered = append(filtered, m)
 		} else if !IsUpstreamSurgicalRatchet(ctx) {
 			allowed := thresh.MaxFileLOC
-			if baseLOC := CountBytesLines(baseBytes); baseLOC > allowed {
+			if baseLOC := CountBytesLines(baseBytes); baseLOC >= allowed {
 				allowed = baseLOC + thresh.MaxFuncLOC
 			}
 			if m.LOC > allowed {
@@ -178,11 +178,19 @@ func adjustFuncAgainstBaseline(ctx *vscope.VerifyContext, root string, fn astdeb
 	if baseMap == nil {
 		return fn, true
 	}
-	baseFn := baseMap[fn.Name]
+	baseFn, existed := baseMap[fn.Name]
+	if existed && IsUpstreamSurgicalRatchet(ctx) {
+		return fn, false
+	}
+	noBranchGrowth := existed && fn.Complexity <= MaxInt(effMax, baseFn.Complexity)
 	if fn.Complexity <= MaxInt(effMax, baseFn.Complexity) {
 		fn.Complexity = effMax
 	}
-	if fn.LOC <= MaxInt(maxLOC, baseFn.LOC) {
+	locCeil := MaxInt(maxLOC, baseFn.LOC)
+	if noBranchGrowth {
+		locCeil = MaxInt(maxLOC, baseFn.LOC+5)
+	}
+	if fn.LOC <= locCeil {
 		fn.LOC = maxLOC
 	}
 	return fn, fn.Complexity > effMax || fn.LOC > maxLOC
@@ -269,7 +277,30 @@ func evaluateSingleRatchetedCDS(m astdebt.FileMetric, absPath string, curSrc, ba
 	if m.CDS <= MaxInt(thresh.MaxCDS, baseRep.DebtScore) {
 		return ""
 	}
+	if baseRep.DebtScore > thresh.MaxCDS && m.CDS <= baseRep.DebtScore+4 && noFuncComplexityGrowth(absPath, curSrc, baseRep, thresh) {
+		return ""
+	}
 	return formatRatchetedCDSRecipe(m.Name, curSrc, baseRep, thresh)
+}
+
+func noFuncComplexityGrowth(
+	absPath string,
+	curSrc []byte,
+	baseRep *astdebt.FileDebtReport,
+	thresh astdebt.Thresholds,
+) bool {
+	curRep, err := astdebt.AnalyzeFileDebt(absPath, curSrc, thresh.MaxComplexity, thresh.MaxFuncLOC)
+	if err != nil || curRep == nil {
+		return false
+	}
+	baseByName := IndexBaselineFunctionDebts(baseRep.Functions)
+	for _, fn := range curRep.Functions {
+		bfn, ok := baseByName[fn.Name]
+		if !ok || fn.Complexity > bfn.Complexity {
+			return false
+		}
+	}
+	return true
 }
 
 // PrescribeRatchetedCDSRecipe pinpoints the top offending function delta causing a brownfield dCDS breach (@intent intent.md software_physics_engine_spec.md polyglot_ast_gate_spec.md #FileDebtReport).

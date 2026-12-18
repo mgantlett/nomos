@@ -137,7 +137,7 @@ func collectChangedSources(ctx *vscope.VerifyContext, root string, sources map[s
 func CollectFileLOCMetrics(ctx *vscope.VerifyContext, root string) ([]astdebt.FileMetric, error) {
 	var metrics []astdebt.FileMetric
 	err := vscope.WalkTargetFiles(ctx, root, func(path string, _ os.FileInfo, walkErr error) error {
-		if walkErr != nil || !IsPolyglotTargetFile(path) {
+		if walkErr != nil || !IsPolyglotTargetFile(path) || workspace.IsRepoTestPath(root, path) {
 			return nil
 		}
 		lines := 0
@@ -154,7 +154,7 @@ func CollectFileLOCMetrics(ctx *vscope.VerifyContext, root string) ([]astdebt.Fi
 func CollectPolyglotTargetSources(ctx *vscope.VerifyContext, root string) (map[string][]byte, error) {
 	sources := make(map[string][]byte)
 	err := vscope.WalkTargetFiles(ctx, root, func(path string, _ os.FileInfo, walkErr error) error {
-		if walkErr != nil || !IsPolyglotTargetFile(path) {
+		if walkErr != nil || !IsPolyglotTargetFile(path) || workspace.IsRepoTestPath(root, path) {
 			return nil
 		}
 		if content, rErr := os.ReadFile(path); rErr == nil {

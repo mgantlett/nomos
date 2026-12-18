@@ -101,12 +101,18 @@ func shouldSkipFixtureWalkDir(path, root, name string) bool {
 }
 
 func isCandidateFixtureRelPath(relSlash string) bool {
-	if exemptFixtureDocNames[strings.ToLower(filepath.Base(relSlash))] || isConsumerTestOrBuildFile(relSlash) {
+	low := strings.ToLower(relSlash)
+	if exemptFixtureDocNames[filepath.Base(low)] || isConsumerTestOrBuildFile(relSlash) {
 		return false
 	}
+	inRouteTree := strings.HasPrefix(low, "src/routes/") || strings.HasPrefix(low, "app/routes/")
 	parts := strings.Split(relSlash, "/")
 	for _, seg := range parts[:max(0, len(parts)-1)] {
-		if fixtureRootSegments[strings.ToLower(seg)] {
+		segLow := strings.ToLower(seg)
+		if segLow == "examples" && inRouteTree {
+			continue
+		}
+		if fixtureRootSegments[segLow] {
 			return true
 		}
 	}
@@ -165,7 +171,8 @@ func appendConsumerFileContent(root, path string, candSet map[string]bool, sb *s
 		return
 	}
 	txt := string(raw)
-	if !isConsumer && !strings.Contains(txt, "go:embed") && !strings.Contains(txt, "include_str!") && !strings.Contains(txt, "include_bytes!") {
+	if !isConsumer && !strings.Contains(txt, "go:embed") && !strings.Contains(txt, "include_str!") &&
+		!strings.Contains(txt, "include_bytes!") && !strings.Contains(txt, "import ") && !strings.Contains(txt, "from ") {
 		return
 	}
 	sb.WriteString(txt)

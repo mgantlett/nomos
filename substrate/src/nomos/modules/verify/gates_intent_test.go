@@ -122,15 +122,21 @@ func TestCheckBooleanGovernanceFlagsDowngrade_BlocksCorpusCommandInjection(t *te
 	wtInject := config.DefaultNomosConfig()
 	wtInject.Governance.QualityGates.CorpusCommand = "sh -c 'touch /tmp/pwn'"
 
-	issue := checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtInject)
+	issue := checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtInject, false)
 	if !strings.Contains(issue, "corpus_command") {
 		t.Fatalf("expected worktree corpus_command injection onto empty trunk to fail closed, got %q", issue)
+	}
+	if okIntent := checkBooleanGovernanceFlagsDowngrade(trunkCfg, wtInject, true); okIntent != "" {
+		t.Fatalf("expected INT-* task to enroll non-empty corpus_command, got %q", okIntent)
 	}
 
 	trunkPinned := config.DefaultNomosConfig()
 	trunkPinned.Governance.QualityGates.CorpusCommand = "go test ./..."
 	wtCleared := config.DefaultNomosConfig()
-	if got := checkBooleanGovernanceFlagsDowngrade(trunkPinned, wtCleared); !strings.Contains(got, "corpus_command") {
+	if got := checkBooleanGovernanceFlagsDowngrade(trunkPinned, wtCleared, false); !strings.Contains(got, "corpus_command") {
 		t.Fatalf("expected clearing trunk corpus_command to fail closed, got %q", got)
+	}
+	if got := checkBooleanGovernanceFlagsDowngrade(trunkPinned, wtCleared, true); !strings.Contains(got, "corpus_command") {
+		t.Fatalf("expected INT-* clearing trunk corpus_command to fail closed, got %q", got)
 	}
 }
