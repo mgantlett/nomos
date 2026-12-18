@@ -38,6 +38,10 @@ governance:
         verify_scope: diff
         tdd_mode: strict
         coverage_mode: live
+        corpus_command: "cd substrate && go test -count=1 -run '^TestHeldOut12LanguageBrownfieldCorpus$' ./src/nomos/modules/verify"
+        benchmark_ratchet:
+            baseline_file: "substrate/src/nomos/modules/verify/polyast/testdata/polyast_bench_baseline.json"
+            command: "cd substrate && go test -run '^$' -bench '^BenchmarkPolyglot12LangCorpus$' -benchmem -benchtime=25x ./src/nomos/modules/verify/polyast"
         exclude: []
         intent_source_roots:
             - "intent"
