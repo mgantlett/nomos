@@ -97,6 +97,9 @@ func isAuxiliaryTestDirSegment(seg string) bool {
 		strings.Contains(seg, ".tests.") || strings.HasSuffix(seg, ".benchmarks") {
 		return true
 	}
+	if seg == "baselineprofile" || seg == "macrobenchmark" || seg == "microbenchmark" || seg == "harness" {
+		return true
+	}
 	if strings.Contains(seg, "testing-support") || strings.Contains(seg, "test-support") {
 		return true
 	}

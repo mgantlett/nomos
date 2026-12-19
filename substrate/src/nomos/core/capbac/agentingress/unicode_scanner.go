@@ -4,6 +4,7 @@ package agentingress
 
 import (
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -39,7 +40,7 @@ func ScanStealthUnicode(relSlash string, data []byte) []AgentIngressFinding {
 		if nextSize == 0 {
 			nextRune = 0
 		}
-		if kind, detail := classifyStealthRune(r, prev, nextRune, offset); kind != "" && !seenKind[kind] {
+		if kind, detail := classifyStealthRune(r, prev, nextRune, data, offset, size, nextSize); kind != "" && !seenKind[kind] {
 			seenKind[kind] = true
 			if digest == "" {
 				digest = ComputeSHA256Hex(data)
@@ -85,14 +86,14 @@ func isFlagTagPayloadRune(r rune) bool {
 	return (r >= 0xE0030 && r <= 0xE0039) || (r >= 0xE0061 && r <= 0xE007A)
 }
 
-func classifyStealthRune(r, prev, next rune, offset int) (string, string) {
+func classifyStealthRune(r, prev, next rune, data []byte, offset, size, nextSize int) (string, string) {
 	if r >= 0xE0000 && r <= 0xE007F {
 		return "unicode_tag", fmt.Sprintf("hidden Unicode Tag character U+%04X detected (Rules File Backdoor)", r)
 	}
 	if isBiDiOverrideRune(r) {
 		return "bidi_override", fmt.Sprintf("Trojan Source BiDi override rune U+%04X detected", r)
 	}
-	if isSuspiciousZeroWidthRune(r, prev, offset) {
+	if isSuspiciousZeroWidthRune(r, prev, next, data, offset, size, nextSize) {
 		return "zero_width", fmt.Sprintf("invisible zero-width rune U+%04X detected", r)
 	}
 	if isSuspiciousVariationSelector(r, prev, next) {
@@ -105,9 +106,11 @@ func isBiDiOverrideRune(r rune) bool {
 	return (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
 }
 
-func isSuspiciousZeroWidthRune(r, prev rune, offset int) bool {
+func isSuspiciousZeroWidthRune(r, prev, next rune, data []byte, offset, size, nextSize int) bool {
 	switch r {
-	case 0x200B, 0x200E, 0x200F, 0x2060:
+	case 0x200B:
+		return !isZWSPStripTupleLiteral(prev, next, data[offset+size+nextSize:])
+	case 0x200E, 0x200F, 0x2060:
 		return true
 	case 0x200C:
 		return !isIndicViramaRune(prev)
@@ -118,6 +121,18 @@ func isSuspiciousZeroWidthRune(r, prev rune, offset int) bool {
 	default:
 		return false
 	}
+}
+
+func isZWSPStripTupleLiteral(prev, next rune, tail []byte) bool {
+	if (prev != '"' && prev != '\'') || next != prev {
+		return false
+	}
+	s := strings.TrimLeft(string(tail[:min(len(tail), 16)]), " \t")
+	if !strings.HasPrefix(s, ",") {
+		return false
+	}
+	s = strings.TrimLeft(s[1:], " \t")
+	return strings.HasPrefix(s, `""`) || strings.HasPrefix(s, `''`)
 }
 
 func isIndicViramaRune(r rune) bool {

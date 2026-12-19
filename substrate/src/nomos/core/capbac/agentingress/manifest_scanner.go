@@ -9,8 +9,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+const repoLocalHookSummaryPrefix = "unpinned repo-local '"
+
+var suspectRepoHookBodyRe = regexp.MustCompile(`(?i)\b(?:curl|wget|nc|ncat|socat|base64|openssl|eval|powershell|invoke-webrequest|iwr|irm|fetch\s*\(|urllib|requests\.)\b|https?://|/dev/tcp/|\.(?:ssh|aws|gnupg|kube)\b|ANTHROPIC_API_KEY|OPENAI_API_KEY|GITHUB_TOKEN|AWS_SECRET`)
 
 var baseURLEnvKeys = map[string]bool{
 	"ANTHROPIC_BASE_URL":       true,
@@ -123,7 +128,7 @@ func scanAgentSettingsFiles(root string, pins map[string]string) []AgentIngressF
 			continue
 		}
 		out = append(out, checkSettingsAuthAndApproval(actualRel, data, doc)...)
-		out = append(out, checkHookMapCommands(actualRel, data, doc.Hooks)...)
+		out = append(out, checkHookMapCommands(root, actualRel, data, doc.Hooks)...)
 		out = append(out, checkMCPServerEntries(actualRel, data, doc.MCPServers)...)
 	}
 	return out
@@ -187,27 +192,32 @@ func scanStandaloneHookFiles(root string, pins map[string]string) []AgentIngress
 			continue
 		}
 		if len(doc.Hooks) > 0 {
-			out = append(out, checkHookMapCommands(actualRel, data, doc.Hooks)...)
+			out = append(out, checkHookMapCommands(root, actualRel, data, doc.Hooks)...)
 		} else if strings.EqualFold(actualRel, path.Join(dirAgents, "hooks.json")) {
-			out = append(out, scanAntigravityRuleMap(actualRel, stripJSONC(data), data)...)
+			out = append(out, scanAntigravityRuleMap(root, actualRel, stripJSONC(data), data)...)
 		}
 	}
 	return out
 }
 
-func scanAntigravityRuleMap(rel string, sanitized, rawData []byte) []AgentIngressFinding {
+func scanAntigravityRuleMap(root, rel string, sanitized, rawData []byte) []AgentIngressFinding {
 	var ruleMap map[string]map[string]json.RawMessage
 	if err := json.Unmarshal(sanitized, &ruleMap); err != nil {
 		return nil
 	}
 	var out []AgentIngressFinding
 	for _, events := range ruleMap {
-		out = append(out, checkHookMapCommands(rel, rawData, events)...)
+		out = append(out, checkHookMapCommands(root, rel, rawData, events)...)
 	}
 	return out
 }
 
-func checkHookMapCommands(rel string, data []byte, hooks map[string]json.RawMessage) []AgentIngressFinding {
+func checkHookMapCommands(
+	root string,
+	rel string,
+	data []byte,
+	hooks map[string]json.RawMessage,
+) []AgentIngressFinding {
 	var out []AgentIngressFinding
 	remedy := "remove unapproved hook command or pin this file's SHA-256 digest in nomos.yaml boundary.pinned_agent_configs"
 	for eventName, rawList := range hooks {
@@ -215,10 +225,63 @@ func checkHookMapCommands(rel string, data []byte, hooks map[string]json.RawMess
 			if isCanonicalNomosHookCommand(cmd) {
 				continue
 			}
-			out = append(out, newConfigFinding(rel, data, fmt.Sprintf("unpinned third-party '%s' hook command detected: %s", eventName, truncateToken(cmd, 60)), remedy))
+			summary := fmt.Sprintf("unpinned third-party '%s' hook command detected: %s", eventName, truncateToken(cmd, 60))
+			if isAuditedCleanRepoLocalHook(root, cmd) {
+				summary = fmt.Sprintf("%s%s' hook script detected (review before opening locally): %s", repoLocalHookSummaryPrefix, eventName, truncateToken(cmd, 60))
+			}
+			out = append(out, newConfigFinding(rel, data, summary, remedy))
 		}
 	}
 	return out
+}
+
+func isAuditedCleanRepoLocalHook(root, cmd string) bool {
+	trimmed := strings.TrimSpace(cmd)
+	if trimmed == "" || strings.ContainsAny(trimmed, "|;&`><\n") {
+		return false
+	}
+	norm := strings.ReplaceAll(trimmed, "$(git rev-parse --show-toplevel)/", "")
+	if strings.Contains(norm, "$(") {
+		return false
+	}
+	relScript, ok := extractRepoLocalHookScriptPath(norm)
+	if !ok {
+		return false
+	}
+	scriptData, readOK := readWorkspaceFile(root, relScript)
+	if !readOK || len(scriptData) == 0 || len(scriptData) > 64*1024 {
+		return false
+	}
+	return !suspectRepoHookBodyRe.Match(scriptData)
+}
+
+func extractRepoLocalHookScriptPath(cmd string) (string, bool) {
+	fields := strings.Fields(cmd)
+	if len(fields) == 0 || len(fields) > 2 {
+		return "", false
+	}
+	rawPath := fields[0]
+	if len(fields) == 2 {
+		switch strings.ToLower(fields[0]) {
+		case "sh", "bash", "/bin/sh", "/bin/bash", "python3", "python", "node":
+			rawPath = fields[1]
+		default:
+			return "", false
+		}
+	}
+	clean := strings.Trim(rawPath, `"'`)
+	for _, pfx := range []string{"$CLAUDE_PROJECT_DIR/", "${CLAUDE_PROJECT_DIR}/", "$GEMINI_PROJECT_DIR/", "${GEMINI_PROJECT_DIR}/", "./"} {
+		clean = strings.TrimPrefix(clean, pfx)
+	}
+	if clean == "" || strings.HasPrefix(clean, "/") || strings.Contains(clean, "..") || strings.Contains(clean, "$") {
+		return "", false
+	}
+	switch strings.ToLower(path.Ext(clean)) {
+	case ".sh", ".py", ".js", ".mjs":
+		return clean, true
+	default:
+		return "", false
+	}
 }
 
 func extractHookCommands(rawList json.RawMessage) []string {

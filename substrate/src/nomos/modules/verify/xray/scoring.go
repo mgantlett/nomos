@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/capbac/agentingress"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/config"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/constants"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify"
@@ -227,29 +228,20 @@ func boundedMagicStringFaults(groups, filesScanned int) int {
 }
 
 func computeHangoverScore(rep *XrayReport) int {
-	ingressPts := boundedAgentIngressPenalty(len(rep.AgentIngressIssues))
+	ingressPts := boundedAgentIngressPenalty(rep.AgentIngressIssues)
 	if rep.FilesScanned == 0 {
 		return ingressPts
 	}
-	faults := rep.CloneGroups*10 +
-		rep.MonolithFiles*8 +
-		rep.OversizedFuncs*4 +
-		rep.HighArityFuncs*3 +
-		rep.DeepNestingFuncs*3 +
-		rep.EmptyStubs*7 +
-		rep.SkippedTests*6 +
-		rep.UncheckedErrors*5 +
-		rep.SecretPathLeaks*12 +
-		boundedMagicStringFaults(rep.MagicStringGroups, rep.FilesScanned) +
-		rep.SecuritySinks*14 +
+	faults := rep.CloneGroups*10 + rep.MonolithFiles*8 + rep.OversizedFuncs*4 +
+		rep.HighArityFuncs*3 + rep.DeepNestingFuncs*3 + rep.EmptyStubs*7 +
+		rep.SkippedTests*6 + rep.UncheckedErrors*5 + rep.SecretPathLeaks*12 +
+		boundedMagicStringFaults(rep.MagicStringGroups, rep.FilesScanned) + rep.SecuritySinks*14 +
 		rep.LoopAmplifications*5 + rep.StateEntropyTypes*5 +
 		rep.FlowCausalityIssues*6 + rep.ErrorConservationIssues*5 +
 		rep.InvertedGravityImports*6 + rep.TemporalBreakingChanges*7 + len(rep.DarkMatterPairs)*3 +
 		rep.TransitiveCallEffects*6 + rep.ResourceLifecycleLeaks*6 + rep.RetryIdempotencyIssues*6 +
 		rep.WireConservationDrifts*7 + rep.ClosureRaceHazards*7 + rep.MockTheaterTests*5 +
-		rep.UntypedBoundaryReads*6 +
-		rep.PhantomWireKeys*8 +
-		rep.UnreachedFiles*5
+		rep.UntypedBoundaryReads*6 + rep.PhantomWireKeys*8 + rep.UnreachedFiles*5
 	driftPts := boundedInstructionDriftPenalty(rep.InstructionDrift)
 	workaroundPts := boundedWorkaroundPenalty(rep.UntrackedWorkarounds)
 	if faults == 0 && driftPts == 0 && workaroundPts == 0 && ingressPts == 0 {
@@ -268,7 +260,13 @@ func computeHangoverScore(rep *XrayReport) int {
 	return min(100, normalized+driftPts+workaroundPts+ingressPts)
 }
 
-func boundedAgentIngressPenalty(count int) int {
+func boundedAgentIngressPenalty(issues []agentingress.AgentIngressFinding) int {
+	count := 0
+	for _, f := range issues {
+		if !strings.HasPrefix(f.Summary, "unpinned repo-local '") {
+			count++
+		}
+	}
 	if count <= 0 {
 		return 0
 	}
