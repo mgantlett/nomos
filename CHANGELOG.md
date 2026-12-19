@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [v4.50.3] - 2026-12-19
+
+> Unify file roles, markdown; Calibrate nested skill links, worker URLs, polyglot test paths, magic keys, and 12-lang shingle clones; Calibrate npm token regex, test and comment path leaks, abstract stubs, polyglot library roots, and auxiliary debt; Separate repo-local agent hooks from hostile supply-chain alerts and exempt ZWSP normalizers (Apache 2.0)
+
+### Agent Upgrade & New Surfaces
+- **Upgrade**: `nomos update --check --json` (inspect `upgrade_command`, upgrade binary, then run `nomos update --sync-workspace`).
+- **Zero-Install Scan**: `npx @mgantlett/nomos@4.50.3 xray . --json` or `uvx nomos-cli xray . --json`.
+- **Active Surfaces**: `capbac`, `nomos verify`, `workspace`.
+
+### Verification & Quality Gates (`nomos verify`, `capbac`)
+- **Calibrate nested skill links, worker URLs, polyglot test paths, magic keys, and 12-lang shingle clones (`SUB-4810`)**: Fix(verify,xray): calibrate nested skill links, worker URLs, polyglot test paths, magic keys, and 12-lang shingle clones.
+- **Calibrate npm token regex, test and comment path leaks, abstract stubs, polyglot library roots, and auxiliary debt (`SUB-4812`)**: Fix(verify,xray): calibrate npm token regex, test and comment path leaks, abstract stubs, polyglot library roots, and auxiliary debt.
+- **Separate repo-local agent hooks from hostile supply-chain alerts and exempt ZWSP normalizers (`SUB-4816`)**: Fix(capbac,xray): separate repo-local agent hooks from hostile supply-chain alerts and exempt ZWSP normalizers.
+
+### Configuration & Workspace (`workspace`, `capbac`, `nomos verify`)
+- **Unify file roles, markdown (`INT-2791`, `SUB-4818`)**: Implement 4-layer top-down sensor and xray topology precision architecture.
+- **Unpack multiline map and struct literals in `file_role` and `instruction_drift_checks` (`SUB-4820`)**.
+
+---
+
 ## [v4.50.2] - 2026-12-19
 
 > Calibrate 12-language brownfield polyglot gates and Day-0 baseline envelope for v4.50.2; Include pyright: ignore in Python `suppression_escape` detector; Honor `nomos.yaml` `default_branch` and vscode settings in PreCommitHookScript; Enroll 12-language polyast `corpus_command` and 4ms `benchmark_ratchet` in `nomos.yaml` (Apache 2.0)
