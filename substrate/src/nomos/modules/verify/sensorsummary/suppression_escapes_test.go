@@ -43,10 +43,10 @@ func TestScanSuppressionEscapes_TC_AGT_12(t *testing.T) {
 			wantHits: 0,
 		},
 		{
-			name:     "python_noqa_and_type_ignore_flagged",
+			name:     "python_noqa_type_and_pyright_ignore_flagged",
 			relPath:  "app/worker.py",
-			src:      "import os  # noqa: F401\nx = load()  # type: ignore\n",
-			wantHits: 2,
+			src:      "import os  # noqa: F401\nx = load()  # type: ignore\ny = bind()  # pyright: ignore\n",
+			wantHits: 3,
 			wantSub:  "python lint or type suppression pragma",
 		},
 		{
