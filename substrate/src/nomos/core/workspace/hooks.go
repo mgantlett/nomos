@@ -34,10 +34,20 @@ export NOMOS_IN_GIT_HOOK=1
     if [[ "$IS_BRANCH_MODE" == "1" ]] && grep -qE '^[[:space:]]*shadow_mode:[[:space:]]*true([[:space:]]*(#.*)?)?$' "$NOMOS_CFG"; then
         IS_SHADOW_MODE=1
     fi
+    CFG_DEFAULT_BRANCH=""
+    if [ -f "$NOMOS_CFG" ]; then
+        while IFS= read -r cfg_line || [[ -n "$cfg_line" ]]; do
+            cfg_line="${cfg_line%$'\r'}"
+            if [[ "$cfg_line" =~ ^[[:space:]]*default_branch:[[:space:]]*[\"\']?([^\"\'#[:space:]]+)[\"\']? ]]; then
+                CFG_DEFAULT_BRANCH="${BASH_REMATCH[1]}"
+                break
+            fi
+        done < "$NOMOS_CFG"
+    fi
     IS_DAY0_BOOTSTRAP=0
 
     # 1. Direct commits to protected trunk branches are forbidden by Law 3 (unless passive shadow_mode: true or one-time Day-0 governance bootstrap)
-    if [[ "$CURRENT_BRANCH" == "intent" || "$CURRENT_BRANCH" == "substrate" || "$CURRENT_BRANCH" == "main" || "$CURRENT_BRANCH" == "master" || "$CURRENT_BRANCH" == "develop" ]]; then
+    if [[ "$CURRENT_BRANCH" == "intent" || "$CURRENT_BRANCH" == "substrate" || "$CURRENT_BRANCH" == "main" || "$CURRENT_BRANCH" == "master" || "$CURRENT_BRANCH" == "develop" || ( -n "$CFG_DEFAULT_BRANCH" && "$CURRENT_BRANCH" == "$CFG_DEFAULT_BRANCH" ) ]]; then
         if [[ "$IS_SHADOW_MODE" == "1" ]]; then
             echo "👁️  Nomos Shadow Audit: observing direct commit on $CURRENT_BRANCH (non-blocking)"
         elif [[ "$IS_BRANCH_MODE" == "1" ]]; then
@@ -52,7 +62,7 @@ export NOMOS_IN_GIT_HOOK=1
                             HAS_NOMOS_YAML=1
                         fi
                         case "$bf" in
-                            nomos.yaml|nomos.baseline.json|.gitignore|AGENTS.md|CLAUDE.md|.claude/settings.json|.cursor/hooks.json|.opencode/plugins/nomos.ts|.codex/hooks.json|.windsurf/hooks.json|.github/hooks/nomos.json|.github/workflows/nomos-verify.yml|.gitlab-ci.yml|` + "." + `gemini/settings.json|` + "." + `agents/*)
+                            nomos.yaml|nomos.baseline.json|.gitignore|AGENTS.md|CLAUDE.md|.claude/settings.json|.cursor/hooks.json|.cursor/mcp.json|.mcp.json|.opencode/plugins/nomos.ts|.codex/hooks.json|.windsurf/hooks.json|.github/hooks/nomos.json|.github/workflows/nomos-verify.yml|.gitlab-ci.yml|` + "." + `gemini/settings.json|` + "." + `vscode/settings.json|` + "." + `agents/*)
                                 ;;
                             *)
                                 ALL_ALLOWED=0

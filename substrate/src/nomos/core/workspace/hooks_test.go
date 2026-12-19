@@ -189,6 +189,53 @@ func TestPreCommitHookScript_TrunkBlockEmitsActionableAgentAndManualHint(t *test
 	}
 }
 
+func TestPreCommitHookScript_CustomDefaultBranchDay0BootstrapAndPostBootstrapBlock(t *testing.T) {
+	t.Setenv("NOMOS_INIT_IN_PROGRESS", "")
+	t.Setenv("NOMOS_COMMIT_IN_PROGRESS", "")
+	repoDir := InitHermeticGitRepo(t)
+	if out, err := SafeGitCommand(repoDir, "checkout", "-B", "8.3").CombinedOutput(); err != nil {
+		t.Fatalf("checkout 8.3: %v (%s)", err, string(out))
+	}
+	if err := InstallHooks(repoDir); err != nil {
+		t.Fatalf("InstallHooks failed: %v", err)
+	}
+	cfg := "project: symfony-demo\ndefault_branch: \"8.3\"\nisolation_mode: branch\n"
+	if err := os.WriteFile(filepath.Join(repoDir, "nomos.yaml"), []byte(cfg), 0644); err != nil {
+		t.Fatalf("write nomos.yaml: %v", err)
+	}
+	vsDir := filepath.Join(repoDir, ".vscode")
+	if err := os.MkdirAll(vsDir, 0755); err != nil {
+		t.Fatalf("mkdir .vscode: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(vsDir, "settings.json"), []byte("{}\n"), 0644); err != nil {
+		t.Fatalf("write settings.json: %v", err)
+	}
+	if err := SafeGitCommand(repoDir, "add", "nomos.yaml", ".vscode/settings.json").Run(); err != nil {
+		t.Fatalf("git add bootstrap: %v", err)
+	}
+	bootOut, bootErr := SafeGitCommand(repoDir, "commit", "-m", "chore: init nomos").CombinedOutput()
+	if bootErr != nil {
+		t.Fatalf("expected Day-0 bootstrap commit on custom default_branch 8.3 to pass: %v\n%s", bootErr, string(bootOut))
+	}
+	if !strings.Contains(string(bootOut), "allowing one-time Day-0 governance bootstrap commit on 8.3") {
+		t.Fatalf("expected bootstrap allowance message on 8.3, got:\n%s", string(bootOut))
+	}
+
+	if err := os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("illegal edit\n"), 0644); err != nil {
+		t.Fatalf("write README.md: %v", err)
+	}
+	if err := SafeGitCommand(repoDir, "add", "README.md").Run(); err != nil {
+		t.Fatalf("git add README.md: %v", err)
+	}
+	blockOut, blockErr := SafeGitCommand(repoDir, "commit", "-m", "docs: direct edit on 8.3").CombinedOutput()
+	if blockErr == nil {
+		t.Fatalf("expected direct commit on custom default_branch 8.3 to be blocked post-bootstrap")
+	}
+	if !strings.Contains(string(blockOut), "Direct commits to 8.3 are forbidden by Nomos Branch Guard") {
+		t.Fatalf("expected Branch Guard block message for 8.3, got:\n%s", string(blockOut))
+	}
+}
+
 func TestCommitMsgHookScript_ZeroFHSSedFreePureNixOSCompatibility(t *testing.T) {
 	if strings.Contains(CommitMsgHookScript, "sed ") || strings.Contains(CommitMsgHookScript, "awk ") {
 		t.Fatalf("CommitMsgHookScript must not depend on sed or awk in Zero-FHS Pure NixOS containers")
