@@ -66,7 +66,7 @@ func buildFilteredCandidatesWithCoverage(absRoot string, relPaths []string, tall
 	cands := make([]scanCandidate, 0, len(relPaths))
 	for _, relSlash := range relPaths {
 		base := filepath.Base(relSlash)
-		if hasSkippedDirSegment(relSlash) || isBundledArtifactFileName(base) || isBundledAssetRelPath(relSlash) || hasVendoredAssetPath(relSlash) {
+		if hasSkippedDirSegment(relSlash) || isBundledArtifactFileName(base) || isBundledAssetRelPath(relSlash) || workspace.HasVendoredAssetPath(relSlash) {
 			continue
 		}
 		absPath := filepath.Join(absRoot, filepath.FromSlash(relSlash))

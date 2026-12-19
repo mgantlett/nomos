@@ -122,6 +122,8 @@ var barrelOrEntryStems = map[string]bool{
 var testFileSuffixes = []string{
 	"_test.go", "_test.py", "_spec.rb", "_test.rb", "_test.rs",
 	".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx",
+	".test.mts", ".spec.mts", ".test.cts", ".spec.cts",
+	".test.svelte.ts", ".spec.svelte.ts", "_test.svelte.ts",
 	".test.js", ".spec.js", ".test.jsx", ".spec.jsx",
 	".test.mjs", ".spec.mjs", ".test.cjs", ".spec.cjs",
 	"test.java", "tests.java", "test.kt", "test.cs", "tests.cs", "specs.cs", "spec.cs",

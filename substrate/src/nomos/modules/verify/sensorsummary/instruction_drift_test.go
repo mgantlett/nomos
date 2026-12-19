@@ -100,3 +100,32 @@ func TestScanRepoInstructionDriftIgnoresNegatedWarningsAndURLPlaceholders(t *tes
 		t.Fatalf("expected 0 drift for negated script warnings and URL placeholders, got %+v", sum)
 	}
 }
+
+func TestScanRepoInstructionDrift_Layer2CodeSpansArgvAndSubpkgDocs(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, root, "package.json", `{"name":"mono","scripts":{"release:notes":"echo ok"}}`)
+	writeTestFile(t, root, "tests/Makefile", "test-all test-unittest: deps\n\techo ok\n")
+	writeTestFile(t, root, "src/everything/docs/structure.md", "# Structure\n")
+	writeTestFile(t, root, "AGENTS.md", strings.Join([]string{
+		"# Guide",
+		"To make the review deterministic, make parity explicit and make room for checks.",
+		"Run `npm run --silent release:notes` and `make test-unittest`.",
+		"See `docs/structure.md` for details.",
+		"```sh",
+		"npm run --silent release:notes",
+		"```",
+	}, "\n"))
+	sum := ScanRepoInstructionDrift(root)
+	if sum == nil || sum.TotalDrifted != 0 {
+		t.Fatalf("expected 0 drift for prose make, flags, nested Makefile, and subpkg docs, got %+v", sum)
+	}
+
+	deadRoot := t.TempDir()
+	writeTestFile(t, deadRoot, "package.json", `{"name":"app","scripts":{"build":"echo ok"}}`)
+	writeTestFile(t, deadRoot, "packages/web/src/index.ts", "export const x = 1;\n")
+	writeTestFile(t, deadRoot, "SKILL.md", "Read `packages/plugin/src/index.ts` and run `npm run --silent missing:script`.\n")
+	deadSum := ScanRepoInstructionDrift(deadRoot)
+	if deadSum == nil || deadSum.DeadPaths != 1 || deadSum.DeadScripts != 1 {
+		t.Fatalf("expected 1 dead path + 1 dead script, got %+v", deadSum)
+	}
+}

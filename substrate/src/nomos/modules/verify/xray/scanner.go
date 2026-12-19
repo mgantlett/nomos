@@ -185,7 +185,7 @@ func isBundledArtifactFileName(name string) bool {
 	return strings.HasSuffix(lower, ".min.js") ||
 		strings.HasSuffix(lower, ".bundle.js") ||
 		strings.HasSuffix(lower, ".d.ts") ||
-		isGeneratedArtifactFileName(lower)
+		workspace.IsGeneratedArtifactFileName(lower)
 }
 
 func isMinifiedSourceChunk(lang string, loc, byteLen int) bool {
@@ -212,7 +212,11 @@ func shouldSkipDir(name string) bool {
 }
 
 func computeImplementationMetrics(relSlash, lang string, loc int, data []byte, thresholds polyast.EngineThresholds) (fileEvalMetrics, int) {
-	funcs, err := polyast.ExtractFunctions(lang, relSlash, data)
+	metricData := data
+	if lang == "rust" {
+		metricData = workspace.StripRustNonProdSpans(data)
+	}
+	funcs, err := polyast.ExtractFunctions(lang, relSlash, metricData)
 	if err != nil {
 		funcs = nil
 	}
@@ -223,13 +227,13 @@ func computeImplementationMetrics(relSlash, lang string, loc int, data []byte, t
 	}
 	stubs := 0
 	if !isExampleOrTypingStubExempt(relSlash, lang) {
-		stubs = len(eval.EmptyBlocks) + countExplicitPolyglotStubs(lang, data)
+		stubs = len(eval.EmptyBlocks) + countExplicitStubsOutsideSpans(lang, metricData, eval.Functions)
 	}
-	sinks := len(sensorsummary.DetectPolyglotCWESinks(relSlash, data))
+	sinks := len(sensorsummary.DetectPolyglotCWESinks(relSlash, metricData))
 	maxParams, maxNesting, highArity, deepNest := astdebt.SummarizeFileArityAndNesting(
-		relSlash, data, astdebt.MaxFunctionParams, astdebt.MaxFunctionNesting,
+		relSlash, metricData, astdebt.MaxFunctionParams, astdebt.MaxFunctionNesting,
 	)
-	unchecked := verify.CountFileUncheckedErrors(relSlash, data)
+	unchecked := verify.CountFileUncheckedErrors(relSlash, metricData)
 	secretTokens, pathLeaks := verify.SplitFileSecretAndPathLeaks(relSlash, data)
 	workarounds := sensorsummary.CountUntrackedWorkarounds(relSlash, data)
 	maxComp, maxFnLOC, oversized := summarizeFunctionBounds(funcs, thresholds)

@@ -54,6 +54,9 @@ func buildBraceFuncMetric(spec braceScanSpec, filePath string, origLines, cleanL
 	if empty && isBenignEmptyDecl(spec.langName, filePath, sp.name, header) {
 		empty = false
 	}
+	if empty && spec.langName == langJava && isJavaPolymorphicGuardStub(cleanLines, header, origBody) {
+		empty = false
+	}
 	if !empty && (spec.langName == langJava || spec.langName == langCSharp) {
 		empty = isManagedConstantReturnStub(spec.langName, filePath, header, cleanBody, origBody)
 	}
@@ -259,6 +262,15 @@ func checkPrecedingDoc(lines []string, startIdx int, docPrefixes ...string) bool
 
 func isPrecedingAnnotationLine(trimmed string) bool {
 	return strings.HasPrefix(trimmed, "@") || (strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]"))
+}
+
+func isJavaPolymorphicGuardStub(cleanLines []string, header string, origBody []string) bool {
+	if !strings.Contains(header, "default ") && !strings.Contains(strings.Join(cleanLines, "\n"), "abstract class ") && !strings.Contains(strings.Join(cleanLines, "\n"), "interface ") {
+		return false
+	}
+	joined := strings.Join(origBody, " ")
+	first, last := strings.IndexByte(joined, '{'), strings.LastIndexByte(joined, '}')
+	return first >= 0 && last > first && strings.HasPrefix(strings.TrimSpace(joined[first+1:last]), "throw new UnsupportedOperationException")
 }
 
 func isBraceEmpty(bodyLines []string, shims ...string) bool {

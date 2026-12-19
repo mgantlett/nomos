@@ -282,6 +282,8 @@ func classifyBranchesAndDust(
 ) ([]XrayTopologyNode, []XrayTopologyNode, int, int) {
 	var allBranches, allDust []XrayTopologyNode
 	reachableCount, unreachedCount := 0, 0
+	dirHasReach := buildReachableDirSet(st.files, depthMap, st.auxTestReach)
+	lowConfidence := len(st.files) >= 8 && (len(depthMap)+len(st.auxTestReach))*4 < len(st.files)
 
 	for _, f := range st.files {
 		node := buildNodeFromHotspot(f, in.hotspotsByFile[f], st)
@@ -294,7 +296,7 @@ func classifyBranchesAndDust(
 			}
 			continue
 		}
-		if st.auxTestReach[f] {
+		if st.auxTestReach[f] || (lowConfidence && !(dirHasReach[path.Dir(f)] && st.inDegree[f] == 0)) {
 			reachableCount++
 			node.Depth = 1
 			allBranches = append(allBranches, node)
@@ -305,6 +307,16 @@ func classifyBranchesAndDust(
 		allDust = append(allDust, node)
 	}
 	return capSortedNodes(allBranches, maxSampledBranches), capSortedNodes(allDust, maxSampledDust), reachableCount, unreachedCount
+}
+
+func buildReachableDirSet(files []string, depthMap map[string]int, aux map[string]bool) map[string]bool {
+	out := make(map[string]bool)
+	for _, f := range files {
+		if _, ok := depthMap[f]; ok || aux[f] {
+			out[path.Dir(f)] = true
+		}
+	}
+	return out
 }
 
 func buildNodeFromHotspot(relFile string, hs *XrayHotspot, st *topologyGraphState) XrayTopologyNode {

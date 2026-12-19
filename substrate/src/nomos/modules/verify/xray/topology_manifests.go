@@ -153,14 +153,16 @@ func indexJSWorkspacePackages(absRoot string, fileSet map[string]bool) map[strin
 }
 
 type rawPackageJSON struct {
-	Name    string            `json:"name"`
-	Main    string            `json:"main"`
-	Module  string            `json:"module"`
-	Types   string            `json:"types"`
-	Svelte  string            `json:"svelte"`
-	Bin     json.RawMessage   `json:"bin"`
-	Exports json.RawMessage   `json:"exports"`
-	Scripts map[string]string `json:"scripts"`
+	Name            string            `json:"name"`
+	Main            string            `json:"main"`
+	Module          string            `json:"module"`
+	Types           string            `json:"types"`
+	Svelte          string            `json:"svelte"`
+	Bin             json.RawMessage   `json:"bin"`
+	Exports         json.RawMessage   `json:"exports"`
+	Scripts         map[string]string `json:"scripts"`
+	Dependencies    map[string]string `json:"dependencies"`
+	DevDependencies map[string]string `json:"devDependencies"`
 }
 
 func readRawPackageJSON(absRoot, relDir string) (rawPackageJSON, bool) {
@@ -308,6 +310,7 @@ func collectPackageJSONEntrypoints(absRoot, relDir string, fileSet, roots map[st
 	for _, c := range candidates {
 		resolveManifestCandidate(relDir, c, fileSet, roots)
 	}
+	markFrameworkDepEntrypoints(relDir, parsed, fileSet, roots)
 }
 
 func extractScriptFileTokens(scripts map[string]string) []string {

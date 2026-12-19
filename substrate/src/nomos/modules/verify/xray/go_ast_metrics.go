@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/sensorsummary"
@@ -17,24 +18,53 @@ import (
 
 var explicitCSharpStubRe = regexp.MustCompile(`=>\s*throw\s+new\s+NotImplementedException\b`)
 
-func countExplicitPolyglotStubs(lang string, data []byte) int {
-	switch lang {
-	case "go":
+func countExplicitStubsOutsideSpans(lang string, data []byte, funcs []polyast.FunctionMetric) int {
+	if lang == "go" {
 		return countMatchingGoFuncs(data, func(fn *ast.FuncDecl) bool {
 			dto := verify.ScanFunctionAntiShim(fn)
 			return dto.IsPanicShim || dto.IsTrivialPassShim
 		})
-	case "python":
-		return countPythonExplicitStubs(data)
+	}
+	if lang == "python" {
+		return countPythonExplicitStubsOutside(data, funcs)
+	}
+	var re *regexp.Regexp
+	switch lang {
 	case "rust":
-		return len(explicitRustStubRe.FindAll(data, -1))
+		re = explicitRustStubRe
 	case "typescript", "javascript", "svelte":
-		return len(explicitTSStubRe.FindAll(data, -1))
+		re = explicitTSStubRe
 	case "csharp":
-		return len(explicitCSharpStubRe.FindAll(data, -1))
+		re = explicitCSharpStubRe
 	default:
 		return 0
 	}
+	return countRegexMatchesOutsideEmptyFuncs(re, data, funcs)
+}
+
+func isLineInEmptyFuncSpan(line int, funcs []polyast.FunctionMetric) bool {
+	for _, fn := range funcs {
+		if !fn.EmptyBlock || fn.Line <= 0 {
+			continue
+		}
+		end := fn.Line + max(fn.LOC-1, 0)
+		if line >= fn.Line && line <= end {
+			return true
+		}
+	}
+	return false
+}
+
+func countRegexMatchesOutsideEmptyFuncs(re *regexp.Regexp, data []byte, funcs []polyast.FunctionMetric) int {
+	lines := strings.Split(string(data), "\n")
+	count := 0
+	for i, line := range lines {
+		if isLineInEmptyFuncSpan(i+1, funcs) || !re.MatchString(line) {
+			continue
+		}
+		count++
+	}
+	return count
 }
 
 func countSkippedTests(lang string, data []byte) int {
@@ -136,14 +166,11 @@ func instructionDriftTotal(d *XrayInstructionDrift) int {
 }
 
 func isExampleOrTypingStubExempt(relSlash, lang string) bool {
-	lower := strings.ToLower(relSlash)
-	for _, seg := range strings.Split(lower, "/") {
-		if seg == "_examples" || seg == "examples" {
-			return true
-		}
+	if workspace.IsAuxiliaryNonProdFile(relSlash) {
+		return true
 	}
 	if lang == "python" {
-		base := path.Base(lower)
+		base := path.Base(strings.ToLower(relSlash))
 		if base == "_types.py" || base == "types.py" {
 			return true
 		}
@@ -151,11 +178,11 @@ func isExampleOrTypingStubExempt(relSlash, lang string) bool {
 	return false
 }
 
-func countPythonExplicitStubs(data []byte) int {
+func countPythonExplicitStubsOutside(data []byte, funcs []polyast.FunctionMetric) int {
 	lines := strings.Split(string(data), "\n")
 	count := 0
 	for i, line := range lines {
-		if !explicitPyStubRe.MatchString(line) {
+		if !explicitPyStubRe.MatchString(line) || isLineInEmptyFuncSpan(i+1, funcs) {
 			continue
 		}
 		if isPythonAbstractOrPragmaStub(lines, i) {

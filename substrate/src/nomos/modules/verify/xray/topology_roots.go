@@ -326,3 +326,70 @@ func hasAnyDirPrefix(relSlash string, dirs []string) bool {
 func isCSharpLibraryFile(relSlash string, pidx *polyglotTopologyIndex) bool {
 	return pidx != nil && len(pidx.csLibDirs) > 0 && !containsInternalSegment(relSlash) && hasAnyDirPrefix(relSlash, pidx.csLibDirs)
 }
+
+func pkgHasAnyDep(parsed rawPackageJSON, names ...string) bool {
+	for _, n := range names {
+		if _, ok := parsed.Dependencies[n]; ok {
+			return true
+		}
+		if _, ok := parsed.DevDependencies[n]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func markFrameworkDepEntrypoints(relDir string, parsed rawPackageJSON, fileSet, roots map[string]bool) {
+	isNext := pkgHasAnyDep(parsed, "next")
+	isRemix := pkgHasAnyDep(parsed, "@remix-run/react", "@remix-run/node", "react-router", "@react-router/dev")
+	isNitro := pkgHasAnyDep(parsed, "nitropack", "nuxt") || parsed.Name == "nitropack" || parsed.Name == "nitro"
+	if !isNext && !isRemix && !isNitro {
+		return
+	}
+	prefix := ""
+	if relDir != "." && relDir != "" {
+		prefix = relDir + "/"
+	}
+	for f := range fileSet {
+		if prefix != "" && !strings.HasPrefix(f, prefix) {
+			continue
+		}
+		rel := strings.ToLower(strings.TrimPrefix(f, prefix))
+		if matchesFrameworkRoute(rel, isNext, isRemix, isNitro) {
+			roots[f] = true
+		}
+	}
+}
+
+func matchesFrameworkRoute(lo string, isNext, isRemix, isNitro bool) bool {
+	if isNext && isNextRouteFile(lo) {
+		return true
+	}
+	if isRemix && hasAnyPathPrefix(lo, "app/routes/", "app/root.", "app/entry.", "prisma/seed.") {
+		return true
+	}
+	return isNitro && hasAnyPathPrefix(lo, "src/presets/", "src/runtime/", "server/", "pages/", "plugins/", "middleware/")
+}
+
+func hasAnyPathPrefix(s string, prefixes ...string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNextRouteFile(lo string) bool {
+	if hasAnyPathPrefix(lo, "pages/", "src/pages/", "middleware.", "instrumentation.") {
+		return true
+	}
+	if !hasAnyPathPrefix(lo, "app/", "src/app/") {
+		return false
+	}
+	switch strings.TrimSuffix(path.Base(lo), path.Ext(lo)) {
+	case "page", "layout", "route", "loading", "error", "not-found", "template", "default", "icon", "opengraph-image":
+		return true
+	}
+	return false
+}

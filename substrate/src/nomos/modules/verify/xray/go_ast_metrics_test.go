@@ -9,15 +9,15 @@ import (
 
 func TestCountExplicitPolyglotStubs_CSharpAndGo(t *testing.T) {
 	csSrc := []byte("public class Handler {\n\tpublic void Run() => throw new NotImplementedException();\n}\n")
-	if got := countExplicitPolyglotStubs("csharp", csSrc); got != 1 {
+	if got := countExplicitStubsOutsideSpans("csharp", csSrc, nil); got != 1 {
 		t.Fatalf("expected 1 expression-bodied C# stub, got %d", got)
 	}
 	goSrc := []byte("package p\nfunc Stub() { panic(\"todo\") }\nfunc Real() { x := 1; _ = x }\n")
-	if got := countExplicitPolyglotStubs("go", goSrc); got != 1 {
+	if got := countExplicitStubsOutsideSpans("go", goSrc, nil); got != 1 {
 		t.Fatalf("expected 1 Go panic stub, got %d", got)
 	}
 	pyAbstract := []byte("class Base:\n    def decode(self, data):\n        raise NotImplementedError()  # pragma: no cover\n\n    @abstractmethod\n    def flush(self):\n        raise NotImplementedError()\n\ndef real_stub():\n    raise NotImplementedError()\n")
-	if got := countExplicitPolyglotStubs("python", pyAbstract); got != 1 {
+	if got := countExplicitStubsOutsideSpans("python", pyAbstract, nil); got != 1 {
 		t.Fatalf("expected 1 non-abstract Python stub (exempting pragma/abstractmethod), got %d", got)
 	}
 	if !isExampleOrTypingStubExempt("_examples/logging/main.go", "go") || !isExampleOrTypingStubExempt("httpx/_types.py", "python") {

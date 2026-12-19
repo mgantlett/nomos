@@ -39,6 +39,7 @@ type InstructionDriftSummary struct {
 type repoDriftContext struct {
 	rootDir      string
 	topLevelDirs map[string]bool
+	subpkgPaths  map[string]bool
 	hasPkgJSON   bool
 	npmScripts   map[string]bool
 	hasMakefile  bool
@@ -221,12 +222,12 @@ func buildRepoDriftContext(absRoot string) *repoDriftContext {
 	ctx := &repoDriftContext{
 		rootDir:      absRoot,
 		topLevelDirs: loadTopLevelDirs(absRoot),
+		subpkgPaths:  make(map[string]bool),
 		npmScripts:   make(map[string]bool),
 		makeTargets:  make(map[string]bool),
 		symbolCache:  make(map[string]map[string]bool),
 	}
-	ctx.npmScripts, ctx.hasPkgJSON = loadAllPackageJSONScripts(absRoot)
-	ctx.makeTargets, ctx.hasMakefile = loadRootMakefileTargets(absRoot)
+	populateRepoScriptsAndSubpaths(absRoot, ctx)
 	return ctx
 }
 
@@ -244,31 +245,48 @@ func loadTopLevelDirs(absRoot string) map[string]bool {
 	return out
 }
 
-func loadAllPackageJSONScripts(absRoot string) (map[string]bool, bool) {
-	scripts := make(map[string]bool)
+func populateRepoScriptsAndSubpaths(absRoot string, ctx *repoDriftContext) {
 	rootPkg := filepath.Join(absRoot, "package.json")
-	raw, err := os.ReadFile(rootPkg)
-	if err != nil {
-		return scripts, false
+	if raw, err := os.ReadFile(rootPkg); err == nil {
+		ctx.hasPkgJSON = true
+		mergePackageScriptsJSON(raw, ctx.npmScripts)
 	}
-	mergePackageScriptsJSON(raw, scripts)
-	if walkErr := filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, wErr error) error {
-		if wErr != nil {
+	foundMake := false
+	_ = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return nil
 		}
-		if d.IsDir() && path != absRoot && shouldSkipInstructionWalkDir(d.Name()) {
-			return filepath.SkipDir
-		}
-		if !d.IsDir() && d.Name() == "package.json" && path != rootPkg {
-			if subRaw, sErr := os.ReadFile(path); sErr == nil {
-				mergePackageScriptsJSON(subRaw, scripts)
+		if d.IsDir() {
+			if p != absRoot && shouldSkipInstructionWalkDir(d.Name()) {
+				return filepath.SkipDir
 			}
+			return nil
+		}
+		if visitDriftWalkFile(absRoot, rootPkg, p, d.Name(), ctx) {
+			foundMake = true
 		}
 		return nil
-	}); walkErr != nil {
-		return scripts, true
+	})
+	ctx.hasMakefile = foundMake && len(ctx.makeTargets) > 0
+}
+
+func visitDriftWalkFile(absRoot, rootPkg, p, name string, ctx *repoDriftContext) bool {
+	if rel, rErr := filepath.Rel(absRoot, p); rErr == nil {
+		recordSubpkgDocPath(filepath.ToSlash(rel), ctx.subpkgPaths)
 	}
-	return scripts, true
+	if ctx.hasPkgJSON && name == "package.json" && p != rootPkg {
+		if subRaw, sErr := os.ReadFile(p); sErr == nil {
+			mergePackageScriptsJSON(subRaw, ctx.npmScripts)
+		}
+		return false
+	}
+	if name == "Makefile" || name == "GNUmakefile" || name == "makefile" {
+		if raw, rErr := os.ReadFile(p); rErr == nil {
+			parseMakefileTargets(string(raw), ctx.makeTargets)
+			return true
+		}
+	}
+	return false
 }
 
 func mergePackageScriptsJSON(raw []byte, dst map[string]bool) {
@@ -282,16 +300,70 @@ func mergePackageScriptsJSON(raw []byte, dst map[string]bool) {
 	}
 }
 
-func loadRootMakefileTargets(absRoot string) (map[string]bool, bool) {
-	targets := make(map[string]bool)
-	raw, err := os.ReadFile(filepath.Join(absRoot, "Makefile"))
-	if err != nil {
-		return targets, false
-	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if m := makefileRuleRe.FindStringSubmatch(line); len(m) == 2 && !strings.HasPrefix(m[1], ".") {
-			targets[m[1]] = true
+func parseMakefileTargets(body string, dst map[string]bool) {
+	for _, line := range strings.Split(body, "\n") {
+		if line == "" || line[0] == '\t' || line[0] == ' ' || strings.HasPrefix(line, "#") {
+			continue
+		}
+		colon := strings.IndexByte(line, ':')
+		if colon <= 0 || (colon+1 < len(line) && line[colon+1] == '=') {
+			continue
+		}
+		lhs := line[:colon]
+		if strings.ContainsAny(lhs, "=$()") {
+			continue
+		}
+		for _, tok := range strings.Fields(lhs) {
+			if !strings.HasPrefix(tok, ".") && !strings.ContainsAny(tok, "%*") {
+				dst[tok] = true
+			}
 		}
 	}
-	return targets, len(targets) > 0
+}
+
+func recordSubpkgDocPath(relSlash string, dst map[string]bool) {
+	parts := strings.Split(relSlash, "/")
+	if len(parts) < 4 {
+		return
+	}
+	switch parts[0] {
+	case "packages", "src", "apps", "crates":
+		tail := strings.Join(parts[2:], "/")
+		if strings.Contains(tail, "/") && !strings.HasPrefix(tail, "packages/") &&
+			!strings.HasPrefix(tail, "apps/") && !strings.HasPrefix(tail, "crates/") && !strings.HasPrefix(tail, "src/") {
+			dst[tail] = true
+		}
+	}
+}
+
+func extractPkgRunScriptArg(args []string) string {
+	idx := 0
+	for idx < len(args) && strings.HasPrefix(args[idx], "-") {
+		if args[idx] == "-w" || args[idx] == "--workspace" || args[idx] == "--filter" || args[idx] == "-C" || args[idx] == "--prefix" {
+			idx++
+		}
+		idx++
+	}
+	if idx >= len(args) || args[idx] != "run" {
+		return ""
+	}
+	idx++
+	for idx < len(args) && strings.HasPrefix(args[idx], "-") {
+		idx++
+	}
+	if idx >= len(args) || strings.ContainsAny(args[idx], "$<>*") {
+		return ""
+	}
+	return args[idx]
+}
+
+func extractMakeTargetArg(args []string) string {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-C" || args[i] == "-f" || args[i] == "-I" || args[i] == "-o" {
+			i++
+		} else if !strings.HasPrefix(args[i], "-") && !strings.Contains(args[i], "=") && !strings.ContainsAny(args[i], "$<>") {
+			return args[i]
+		}
+	}
+	return ""
 }

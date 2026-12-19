@@ -102,7 +102,7 @@ func registerComposerPSRMap(rawMap map[string]json.RawMessage, dst map[string][]
 
 func decodeComposerDirList(raw json.RawMessage) []string {
 	var single string
-	if json.Unmarshal(raw, &single) == nil && single != "" {
+	if json.Unmarshal(raw, &single) == nil {
 		return []string{single}
 	}
 	var list []string
@@ -254,5 +254,12 @@ func isPHPEntrypoint(relSlash string, pidx *polyglotTopologyIndex) bool {
 }
 
 func isPHPPSR4LibraryFile(relSlash string, pidx *polyglotTopologyIndex) bool {
-	return pidx != nil && pidx.php != nil && pidx.php.isLibrary && !containsInternalSegment(relSlash) && hasAnyDirPrefix(relSlash, pidx.php.psr4Dirs)
+	if pidx == nil || pidx.php == nil || !pidx.php.isLibrary || containsInternalSegment(relSlash) {
+		return false
+	}
+	lower := strings.ToLower(relSlash)
+	if strings.HasPrefix(lower, "tests/") || strings.Contains(lower, "/tests/") {
+		return false
+	}
+	return hasAnyDirPrefix(relSlash, pidx.php.psr4Dirs)
 }

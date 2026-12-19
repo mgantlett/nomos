@@ -101,7 +101,7 @@ func buildWalkCandidate(absRoot, path string, d fs.DirEntry, tally *unscannedCov
 		return scanCandidate{}, false
 	}
 	relSlash := filepath.ToSlash(rel)
-	if isBundledAssetRelPath(relSlash) || hasVendoredAssetPath(relSlash) {
+	if isBundledAssetRelPath(relSlash) || workspace.HasVendoredAssetPath(relSlash) {
 		return scanCandidate{}, false
 	}
 	lang := polyast.DetectLanguage(d.Name())
@@ -163,11 +163,11 @@ func evaluateSingleCandidate(cand scanCandidate, thresholds polyast.EngineThresh
 		return scannedFileOutcome{}
 	}
 	loc := countLines(data)
-	if isMinifiedSourceChunk(cand.lang, loc, len(data)) || hasGeneratedFileHeader(data) || hasVendoredAssetHeader(data) {
+	if isMinifiedSourceChunk(cand.lang, loc, len(data)) || workspace.HasGeneratedFileHeader(data) || workspace.HasVendoredAssetHeader(data) {
 		return scannedFileOutcome{}
 	}
 	skipped := countSkippedTests(cand.lang, data)
-	if impact.IsTestSourceFile(cand.relSlash) || isXrayAuxiliaryTestFile(cand.relSlash) {
+	if impact.IsTestSourceFile(cand.relSlash) || workspace.IsAuxiliaryNonProdFile(cand.relSlash) {
 		return scannedFileOutcome{
 			valid: true, isTest: true, relSlash: cand.relSlash,
 			lang: cand.lang, loc: loc, skippedTests: skipped, data: data,

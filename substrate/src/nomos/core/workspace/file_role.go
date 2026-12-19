@@ -1,5 +1,5 @@
-// Package xray filters machine-generated artifacts and non-production UI/test harnesses from debt scoring.
-package xray
+// Package workspace provides canonical file-role predicates for generated, vendored, locale, and non-prod files.
+package workspace
 
 import (
 	"bytes"
@@ -13,10 +13,11 @@ var generatedFileSuffixes = []string{
 	".pb.go", "_pb2.py", "_pb2_grpc.py", ".g.dart", ".designer.cs", ".g.cs",
 }
 
-var auxiliaryTestFileSuffixes = []string{
+var auxiliaryNonProdFileSuffixes = []string{
 	".stories.ts", ".stories.tsx", ".stories.js", ".stories.jsx", ".stories.svelte",
 	".fixture.ts", ".fixture.tsx", ".fixture.js", ".fixture.jsx",
 	".mock.ts", ".mock.tsx", ".bench.ts", ".bench.tsx", ".typecheck.ts",
+	".examples.ts", ".examples.tsx", ".examples.js", ".example.ts", ".example.tsx",
 	"tester.cs",
 }
 
@@ -26,17 +27,27 @@ var vendoredThirdPartyDirs = map[string]bool{
 	"ace-builds": true, "monaco-editor": true, "fullcalendar": true,
 }
 
-var auxiliaryTestDirs = map[string]bool{
+var localeDataDirs = map[string]bool{
+	"i18n": true, "locales": true, "locale": true,
+	"translations": true, "l10n": true, "lang": true,
+}
+
+var auxiliaryNonProdDirs = map[string]bool{
 	"test": true, "e2e": true, "e2e-tests": true, "component-tests": true, "test-browser": true,
+	"cypress": true, "playwright": true,
 	"fixtures": true, "__fixtures__": true, "__mocks__": true,
 	"stories": true, "storybook": true, "components-lab": true,
 	"benchmarks": true, "benchmark": true, "bench": true, "benches": true,
+	"baselineprofile": true, "macrobenchmark": true, "microbenchmark": true, "harness": true,
 	"fuzzing": true, "fuzz": true, "jmh": true,
-	"examples": true, "_examples": true, "docs_src": true, "samples": true,
+	"examples": true, "_examples": true, "example": true,
+	"docs": true, "docs_src": true, "samples": true, "sample": true,
+	"demo": true, "demos": true, "tutorial": true, "tutorials": true,
 	"template": true, "templates": true,
 }
 
-func isGeneratedArtifactFileName(name string) bool {
+// IsGeneratedArtifactFileName reports whether name matches a canonical machine-generated file suffix.
+func IsGeneratedArtifactFileName(name string) bool {
 	lower := strings.ToLower(name)
 	for _, suf := range generatedFileSuffixes {
 		if strings.HasSuffix(lower, suf) {
@@ -46,18 +57,17 @@ func isGeneratedArtifactFileName(name string) bool {
 	return false
 }
 
-func hasGeneratedFileHeader(data []byte) bool {
+// HasGeneratedFileHeader reports whether the leading comment lines of data declare the file machine-generated.
+func HasGeneratedFileHeader(data []byte) bool {
 	if len(data) == 0 {
 		return false
 	}
-	const maxHeaderBytes = 1536
-	const maxHeaderLines = 12
 	head := data
-	if len(head) > maxHeaderBytes {
-		head = head[:maxHeaderBytes]
+	if len(head) > 1536 {
+		head = head[:1536]
 	}
 	lines := bytes.Split(head, []byte{'\n'})
-	limit := min(len(lines), maxHeaderLines)
+	limit := min(len(lines), 12)
 	for i := 0; i < limit; i++ {
 		trimmed := strings.TrimSpace(string(lines[i]))
 		if !isHeaderCommentLine(trimmed) {
@@ -92,12 +102,24 @@ func matchesGeneratedCommentMarker(lower string) bool {
 	return hasGen && (strings.Contains(lower, "do not edit") || strings.Contains(lower, "do not modify"))
 }
 
-func isAuxiliaryTestDirSegment(seg string) bool {
-	if auxiliaryTestDirs[seg] || strings.HasSuffix(seg, ".tests") || strings.HasSuffix(seg, ".test") ||
-		strings.Contains(seg, ".tests.") || strings.HasSuffix(seg, ".benchmarks") {
-		return true
+// IsLocaleDataPath reports whether relSlash resides under a localization or translation directory.
+func IsLocaleDataPath(relSlash string) bool {
+	dir := strings.ToLower(filepath.ToSlash(filepath.Dir(relSlash)))
+	if dir == "." || dir == "" {
+		return false
 	}
-	if seg == "baselineprofile" || seg == "macrobenchmark" || seg == "microbenchmark" || seg == "harness" {
+	for _, seg := range strings.Split(dir, "/") {
+		if localeDataDirs[seg] {
+			return true
+		}
+	}
+	return false
+}
+
+// IsAuxiliaryNonProdDirSegment reports whether a single lowercase directory segment denotes auxiliary non-prod code.
+func IsAuxiliaryNonProdDirSegment(seg string) bool {
+	if auxiliaryNonProdDirs[seg] || strings.HasSuffix(seg, ".tests") || strings.HasSuffix(seg, ".test") ||
+		strings.Contains(seg, ".tests.") || strings.HasSuffix(seg, ".benchmarks") {
 		return true
 	}
 	if strings.Contains(seg, "testing-support") || strings.Contains(seg, "test-support") {
@@ -106,9 +128,10 @@ func isAuxiliaryTestDirSegment(seg string) bool {
 	return len(seg) > 4 && strings.HasSuffix(seg, "test") && !strings.HasSuffix(seg, "latest")
 }
 
-func isXrayAuxiliaryTestFile(relSlash string) bool {
+// IsAuxiliaryNonProdFile reports whether relSlash belongs to tests, docs, examples, benchmarks, or fixtures.
+func IsAuxiliaryNonProdFile(relSlash string) bool {
 	lowerBase := strings.ToLower(filepath.Base(relSlash))
-	for _, suf := range auxiliaryTestFileSuffixes {
+	for _, suf := range auxiliaryNonProdFileSuffixes {
 		if strings.HasSuffix(lowerBase, suf) {
 			return true
 		}
@@ -116,7 +139,7 @@ func isXrayAuxiliaryTestFile(relSlash string) bool {
 	dir := strings.ToLower(filepath.ToSlash(filepath.Dir(relSlash)))
 	if dir != "." && dir != "" {
 		for _, seg := range strings.Split(dir, "/") {
-			if isAuxiliaryTestDirSegment(seg) {
+			if IsAuxiliaryNonProdDirSegment(seg) {
 				return true
 			}
 		}
@@ -124,7 +147,8 @@ func isXrayAuxiliaryTestFile(relSlash string) bool {
 	return lowerBase == "test.c" || lowerBase == "test.cpp"
 }
 
-func hasVendoredAssetPath(relSlash string) bool {
+// HasVendoredAssetPath reports whether relSlash resides inside a vendored third-party UI library path.
+func HasVendoredAssetPath(relSlash string) bool {
 	lower := strings.ToLower(relSlash)
 	if strings.Contains(lower, "/i18n/datepicker-") || strings.Contains(lower, "/locales/datepicker-") {
 		return true
@@ -137,7 +161,8 @@ func hasVendoredAssetPath(relSlash string) bool {
 	return false
 }
 
-func hasVendoredAssetHeader(data []byte) bool {
+// HasVendoredAssetHeader reports whether the leading bytes of data identify a vendored third-party JS asset.
+func HasVendoredAssetHeader(data []byte) bool {
 	if len(data) == 0 {
 		return false
 	}

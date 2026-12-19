@@ -305,3 +305,24 @@ func TestScanAgentManifests_RepoLocalHookVsHostileHook(t *testing.T) {
 		t.Fatalf("expected networked repo-local hook classified as hostile third-party, got %+v", evilFindings)
 	}
 }
+
+func TestScanStealthUnicode_UAX31ContextRules(t *testing.T) {
+	if got := ScanStealthUnicode("locales/fa.json", []byte("{\"preview\":\"پیش\u200cنمایش\"}\n")); len(got) != 0 {
+		t.Fatalf("expected Persian ZWNJ allowed, got %+v", got)
+	}
+	if got := ScanStealthUnicode("README.md", []byte("See [setup](#\uFE0F-installation)\n")); len(got) != 0 {
+		t.Fatalf("expected markdown emoji anchor VS allowed, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/types.ts", []byte("/** cron: \"*\u200B/5 * * * *\" */\n")); len(got) != 0 {
+		t.Fatalf("expected JSDoc cron escape ZWSP allowed, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/auth.ts", []byte("const admin\u200cUser = true;\n")); len(got) != 1 {
+		t.Fatalf("expected Latin ZWNJ identifier spoof flagged, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/auth.ts", []byte("const secret\uFE0FKey = true;\n")); len(got) != 1 {
+		t.Fatalf("expected ASCII letter VS16 flagged, got %+v", got)
+	}
+	if got := ScanStealthUnicode("AGENTS.md", []byte("clean \U000E0061 hidden\n")); len(got) != 1 {
+		t.Fatalf("expected Unicode Tag rune flagged, got %+v", got)
+	}
+}

@@ -30,6 +30,7 @@ type polyglotTopologyIndex struct {
 	csNsFiles    map[string][]string
 	php          *phpTopologyIndex
 	hasRailsApp  bool
+	hasDjangoApp bool
 }
 
 func buildPolyglotTopologyIndex(in topologyBuildInput, files []string) *polyglotTopologyIndex {
@@ -47,6 +48,9 @@ func buildPolyglotTopologyIndex(in topologyBuildInput, files []string) *polyglot
 		switch ext {
 		case ".py":
 			recordPythonPkgRoot(f, pySeen, pidx)
+			if isDjangoIndicatorPath(f) {
+				pidx.hasDjangoApp = true
+			}
 		case ".rb":
 			recordRubyMetadata(f, libSeen, pidx)
 		case ".java", ".kt", ".kts":
@@ -65,12 +69,30 @@ func buildPolyglotTopologyIndex(in topologyBuildInput, files []string) *polyglot
 	return pidx
 }
 
+func isDjangoIndicatorPath(rel string) bool {
+	base := strings.ToLower(path.Base(rel))
+	return base == "manage.py" || base == "apps.py" || strings.Contains(strings.ToLower(rel), "/migrations/")
+}
+
+func isDjangoEntrypoint(relSlash string, pidx *polyglotTopologyIndex) bool {
+	if pidx == nil || !pidx.hasDjangoApp {
+		return false
+	}
+	lo := strings.ToLower(relSlash)
+	base := path.Base(lo)
+	switch base {
+	case "apps.py", "admin.py", "urls.py", "views.py", "models.py", "serializers.py":
+		return true
+	}
+	return strings.Contains(lo, "/migrations/") || strings.Contains(lo, "/management/commands/")
+}
+
 func recordPythonPkgRoot(rel string, seen map[string]bool, pidx *polyglotTopologyIndex) {
 	if path.Base(rel) != "__init__.py" {
 		return
 	}
 	parent := path.Dir(path.Dir(rel))
-	if parent != "." && parent != "" && !seen[parent] && strings.Count(parent, "/") <= 1 {
+	if parent != "." && parent != "" && !seen[parent] {
 		seen[parent], pidx.pyPkgRoots = true, append(pidx.pyPkgRoots, parent)
 	}
 }
@@ -322,6 +344,8 @@ func linkCHeaderToSameDirUnits(files []string, adj map[string][]string) {
 func isPolyglotFrameworkOrLibraryEntrypoint(relSlash, lang string, src []byte, pidx *polyglotTopologyIndex) bool {
 	lower := strings.ToLower(relSlash)
 	switch lang {
+	case "python":
+		return isDjangoEntrypoint(relSlash, pidx)
 	case "ruby":
 		return isRubyEntrypoint(lower)
 	case "php":

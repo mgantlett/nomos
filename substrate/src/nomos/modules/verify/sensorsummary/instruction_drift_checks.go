@@ -13,9 +13,6 @@ import (
 var (
 	mdLinkTargetRe   = regexp.MustCompile(`\[[^\]\n]+\]\(([^)\s]+)\)`)
 	inlineBacktickRe = regexp.MustCompile("`([^`\\n]{2,120})`")
-	npmRunCmdRe      = regexp.MustCompile(`\b(?:npm|pnpm|yarn|bun)\s+run\s+([A-Za-z0-9_:.\-]+)`)
-	makeTargetCmdRe  = regexp.MustCompile(`\bmake\s+([A-Za-z0-9_.\-]+)`)
-	makefileRuleRe   = regexp.MustCompile(`^([A-Za-z0-9_.\-]+)\s*:`)
 	mdcGlobPrefixRe  = regexp.MustCompile(`^\s*globs:\s*(.+)$`)
 	codeSymbolDeclRe = regexp.MustCompile(`\b(?:func|type|const|var|class|interface|enum|def|fn|struct|trait)\s+([A-Za-z_][A-Za-z0-9_]*)`)
 	knownPathExts    = map[string]bool{
@@ -29,12 +26,15 @@ var (
 
 func scanSingleInstructionFile(relFile, body string, ctx *repoDriftContext) []InstructionDriftFinding {
 	var out []InstructionDriftFinding
-	inFence := false
+	inFence, fenceShell := false, false
 	baseDir := filepath.ToSlash(filepath.Dir(relFile))
 	isMDC := strings.HasSuffix(strings.ToLower(relFile), ".mdc")
 	for idx, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") {
+			if !inFence {
+				fenceShell = isShellFenceLang(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(trimmed, "```"))))
+			}
 			inFence = !inFence
 			continue
 		}
@@ -42,14 +42,23 @@ func scanSingleInstructionFile(relFile, body string, ctx *repoDriftContext) []In
 		if isMDC {
 			out = append(out, checkMDCGlobLine(relFile, lineNo, line, ctx)...)
 		}
-		if !inFence {
-			out = append(out, checkMarkdownLinksOnLine(relFile, baseDir, lineNo, line, ctx)...)
-			out = append(out, checkBacktickRefsOnLine(relFile, baseDir, lineNo, line, ctx)...)
+		if inFence {
+			if fenceShell && !isNegatedScriptWarningLine(line) {
+				out = append(out, checkCodeSpanScriptCommands(relFile, lineNo, trimmed, ctx)...)
+			}
+			continue
 		}
-		out = append(out, checkNpmScriptCommands(relFile, lineNo, line, ctx)...)
-		out = append(out, checkMakeTargetCommands(relFile, lineNo, line, ctx)...)
+		out = append(out, checkMarkdownLinksOnLine(relFile, baseDir, lineNo, line, ctx)...)
+		out = append(out, checkBacktickRefsOnLine(relFile, baseDir, lineNo, line, ctx)...)
 	}
 	return out
+}
+
+func isShellFenceLang(lang string) bool {
+	if fields := strings.Fields(lang); len(fields) > 0 {
+		lang = fields[0]
+	}
+	return lang == "" || lang == "sh" || lang == "bash" || lang == "zsh" || lang == "shell" || lang == "console"
 }
 
 func resolveConfinedRepoPath(rootDir, relSlash string) (string, error) {
@@ -146,6 +155,9 @@ func verifyDocOrRootLink(
 	if verifyTargetPathAndSymbol(relFile, lineNo, rootClean, symPart, "linked file absent from repository", ctx) == nil {
 		return nil
 	}
+	if ctx.subpkgPaths[rootClean] {
+		return nil
+	}
 	return f
 }
 
@@ -157,14 +169,21 @@ func checkBacktickRefsOnLine(
 	ctx *repoDriftContext,
 ) []InstructionDriftFinding {
 	var out []InstructionDriftFinding
+	negated := isNegatedScriptWarningLine(line)
 	for _, m := range inlineBacktickRe.FindAllStringSubmatch(line, -1) {
 		tok := strings.TrimSpace(m[1])
+		if !negated {
+			out = append(out, checkCodeSpanScriptCommands(relFile, lineNo, tok, ctx)...)
+		}
 		if isExternalOrPlaceholderRef(tok) || strings.ContainsAny(tok, " \t$*<>|{}()") {
 			continue
 		}
 		pathPart, symPart := splitFileAndFragment(tok)
 		clean := strings.TrimPrefix(pathPart, "./")
 		if !isAnchoredRepoFilePath(clean, ctx.topLevelDirs) {
+			continue
+		}
+		if ctx.subpkgPaths[clean] {
 			continue
 		}
 		f := verifyTargetPathAndSymbol(relFile, lineNo, clean, symPart, "referenced path absent from repository", ctx)
@@ -251,32 +270,70 @@ func loadFileSymbolsCached(relFile string, ctx *repoDriftContext) map[string]boo
 	return syms
 }
 
-func checkNpmScriptCommands(relFile string, lineNo int, line string, ctx *repoDriftContext) []InstructionDriftFinding {
-	if !ctx.hasPkgJSON || isNegatedScriptWarningLine(line) {
+func checkCodeSpanScriptCommands(
+	relFile string,
+	lineNo int,
+	span string,
+	ctx *repoDriftContext,
+) []InstructionDriftFinding {
+	trimmed := strings.TrimSpace(span)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 		return nil
 	}
 	var out []InstructionDriftFinding
-	for _, m := range npmRunCmdRe.FindAllStringSubmatch(line, -1) {
-		script := m[1]
-		if !builtInNpmCmds[script] && !ctx.npmScripts[script] && !isPlaceholderScriptName(script) {
-			out = append(out, InstructionDriftFinding{File: relFile, Line: lineNo, Kind: "dead_script", Target: "npm run " + script, Detail: "script missing from package.json"})
+	segs := strings.Split(strings.NewReplacer("&&", "\n", "||", "\n", ";", "\n", "|", "\n").Replace(trimmed), "\n")
+	for _, seg := range segs {
+		toks := strings.Fields(seg)
+		for len(toks) > 0 && (toks[0] == "sudo" || toks[0] == "$" || (strings.Contains(toks[0], "=") && toks[0][0] != '-')) {
+			toks = toks[1:]
+		}
+		if len(toks) >= 2 {
+			if f := checkArgvPkgOrMake(relFile, lineNo, toks, ctx); f != nil {
+				out = append(out, *f)
+			}
 		}
 	}
 	return out
 }
 
-func checkMakeTargetCommands(relFile string, lineNo int, line string, ctx *repoDriftContext) []InstructionDriftFinding {
-	if !ctx.hasMakefile || isNegatedScriptWarningLine(line) {
+func isMissingNpmScript(script string, ctx *repoDriftContext) bool {
+	if !ctx.hasPkgJSON || script == "" || builtInNpmCmds[script] {
+		return false
+	}
+	return !ctx.npmScripts[script] && !isPlaceholderScriptName(script)
+}
+
+func isMissingMakeTarget(target string, ctx *repoDriftContext) bool {
+	if !ctx.hasMakefile || target == "" || makeFlagTokens[target] {
+		return false
+	}
+	return !ctx.makeTargets[target] && !isPlaceholderScriptName(target)
+}
+
+func checkArgvPkgOrMake(
+	relFile string,
+	lineNo int,
+	toks []string,
+	ctx *repoDriftContext,
+) *InstructionDriftFinding {
+	if toks[0] == "make" {
+		if t := extractMakeTargetArg(toks[1:]); isMissingMakeTarget(t, ctx) {
+			return &InstructionDriftFinding{
+				File: relFile, Line: lineNo, Kind: "dead_script",
+				Target: "make " + t, Detail: "target missing from Makefile",
+			}
+		}
 		return nil
 	}
-	var out []InstructionDriftFinding
-	for _, m := range makeTargetCmdRe.FindAllStringSubmatch(line, -1) {
-		target := m[1]
-		if !makeFlagTokens[target] && !strings.HasPrefix(target, "-") && !ctx.makeTargets[target] && !isPlaceholderScriptName(target) {
-			out = append(out, InstructionDriftFinding{File: relFile, Line: lineNo, Kind: "dead_script", Target: "make " + target, Detail: "target missing from Makefile"})
+	if toks[0] == "npm" || toks[0] == "pnpm" || toks[0] == "yarn" || toks[0] == "bun" {
+		if s := extractPkgRunScriptArg(toks[1:]); isMissingNpmScript(s, ctx) {
+			return &InstructionDriftFinding{
+				File: relFile, Line: lineNo, Kind: "dead_script",
+				Target: "npm run " + s, Detail: "script missing from package.json",
+			}
 		}
 	}
-	return out
+	return nil
 }
 
 func isNegatedScriptWarningLine(line string) bool {
@@ -307,12 +364,8 @@ func isExternalOrPlaceholderRef(raw string) bool {
 			return true
 		}
 	}
-	for _, ex := range []string{"path/to/", "your-", "example", "<", ">", "..."} {
-		if strings.Contains(low, ex) {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(low, "path/to/") || strings.Contains(low, "your-") || strings.Contains(low, "example") ||
+		strings.ContainsAny(low, "<>") || strings.Contains(low, "...")
 }
 
 func isIgnoredTransientRef(relSlash string) bool {
@@ -334,18 +387,12 @@ func splitFileAndFragment(raw string) (string, string) {
 }
 
 func resolveDocRelativePath(baseDir, relTarget string) string {
-	if strings.HasPrefix(relTarget, "/") {
-		return filepath.ToSlash(filepath.Clean(strings.TrimPrefix(relTarget, "/")))
-	}
-	if baseDir == "." || baseDir == "" {
-		return filepath.ToSlash(filepath.Clean(strings.TrimPrefix(relTarget, "./")))
+	if strings.HasPrefix(relTarget, "/") || baseDir == "." || baseDir == "" {
+		return filepath.ToSlash(filepath.Clean(strings.TrimPrefix(strings.TrimPrefix(relTarget, "/"), "./")))
 	}
 	return filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, relTarget)))
 }
 
 func isLineNumberFragment(sym string) bool {
-	if len(sym) < 2 || (sym[0] != 'L' && sym[0] != 'l') {
-		return false
-	}
-	return sym[1] >= '0' && sym[1] <= '9'
+	return len(sym) >= 2 && (sym[0] == 'L' || sym[0] == 'l') && sym[1] >= '0' && sym[1] <= '9'
 }
