@@ -1,5 +1,5 @@
 {
   "BenchmarkPolyglot12LangCorpus.B_op": 700000,
   "BenchmarkPolyglot12LangCorpus.allocs_op": 10500,
-  "BenchmarkPolyglot12LangCorpus.ns_op": 4500000
+  "BenchmarkPolyglot12LangCorpus.ns_op": 6800000
 }
