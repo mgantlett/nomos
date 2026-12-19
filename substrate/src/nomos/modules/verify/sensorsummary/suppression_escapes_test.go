@@ -110,3 +110,19 @@ func TestCheckGoUncheckedErrorsInFile_JustifiedCommentExemption(t *testing.T) {
 		})
 	}
 }
+
+func TestScanBytesForLiterals_StripsCommentsAndRustCfgTest(t *testing.T) {
+	pat := "/" + "Users" + "/"
+	ktDoc := "/** Example path " + pat + "jesse/project */\nfun ok() = 1\n"
+	if got := ScanBytesForLiterals("okio/Path.kt", []byte(ktDoc), []string{pat}); len(got) != 0 {
+		t.Fatalf("expected KDoc comment path ignored, got %v", got)
+	}
+	rsWithTest := "pub fn real() {}\n#[cfg(test)]\nmod tests {\n    const P: &str = \"" + pat + "bob\";\n}\n"
+	if got := ScanBytesForLiterals("src/pathutil.rs", []byte(rsWithTest), []string{pat}); len(got) != 0 {
+		t.Fatalf("expected inline Rust #[cfg(test)] path ignored, got %v", got)
+	}
+	tsReal := "export const p = \"" + pat + "alice/secret\";\n"
+	if got := ScanBytesForLiterals("src/cfg.ts", []byte(tsReal), []string{pat}); len(got) != 1 {
+		t.Fatalf("expected real TS string literal path leak flagged, got %v", got)
+	}
+}

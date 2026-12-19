@@ -23,6 +23,10 @@ var (
 	pyExemptDecorators = []string{
 		"@property", "@abstractmethod", "@abc.abstractmethod", "@overload", "@typing.overload", "@override",
 		"@cached_property", "@functools.cached_property", "@app.", "@router.", "@bp.", "@click.", "@pytest.", "@fixture",
+		"@hookspec", "@pluggy.hookspec",
+	}
+	pyStubExemptDecorators = []string{
+		"@abstractmethod", "@abc.abstractmethod", "@overload", "@typing.overload", "@hookspec", "@pluggy.hookspec",
 	}
 )
 
@@ -191,13 +195,14 @@ func scanPython(filePath string, content []byte) ([]FunctionMetric, error) {
 		cleanBody := cleanLines[sp.headerEnd+1 : sp.endIdx+1]
 		loc := sp.endIdx - sp.startIdx + 1
 		deep := computePolyglotDeepMetrics("python", sp.name, cleanLines[sp.startIdx], maskedBody, loc)
+		emptyBlock := isPyEmptyCleanBody(origBody, cleanBody) && !isPyStubExemptMethod(origLines, sp.startIdx)
 		metrics = append(metrics, FunctionMetric{
 			File: filePath, Line: sp.startIdx + 1, Name: sp.name,
 			Complexity: calculatePyComplexity(maskedBody), Cognitive: deep.Cognitive,
 			MaxNesting: deep.MaxNesting, NPath: deep.NPath, Exits: deep.Exits,
 			TrivialWrapper: deep.TrivialWrapper, LOC: loc,
 			Documented: checkPyDoc(origLines, sp.startIdx, sp.headerEnd),
-			EmptyBlock: isPyEmptyCleanBody(origBody, cleanBody),
+			EmptyBlock: emptyBlock,
 		})
 	}
 	return metrics, nil
@@ -270,4 +275,50 @@ func isPyEmptyCleanBody(origBody, cleanBody []string) bool {
 		}
 	}
 	return true
+}
+
+func isPyStubExemptMethod(origLines []string, defIdx int) bool {
+	if hasPyStubExemptDecorator(origLines, defIdx) {
+		return true
+	}
+	return isInsidePythonProtocolClass(origLines, defIdx)
+}
+
+func hasPyStubExemptDecorator(lines []string, idx int) bool {
+	for j := idx - 1; j >= 0; j-- {
+		t := strings.TrimSpace(lines[j])
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if !strings.HasPrefix(t, "@") {
+			return false
+		}
+		lower := strings.ToLower(t)
+		for _, pfx := range pyStubExemptDecorators {
+			if strings.HasPrefix(lower, pfx) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isInsidePythonProtocolClass(lines []string, defIdx int) bool {
+	if defIdx < 0 || defIdx >= len(lines) {
+		return false
+	}
+	defIndent := CountIndent(lines[defIdx])
+	if defIndent == 0 {
+		return false
+	}
+	for j := defIdx - 1; j >= 0; j-- {
+		t := strings.TrimSpace(lines[j])
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if CountIndent(lines[j]) < defIndent && strings.HasPrefix(t, "class ") {
+			return strings.Contains(t, "Protocol") || strings.Contains(t, "ABC")
+		}
+	}
+	return false
 }

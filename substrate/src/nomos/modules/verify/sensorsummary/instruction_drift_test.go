@@ -85,3 +85,18 @@ func TestScanRepoInstructionDriftResolvesNestedSkillRelativeAndRootLinks(t *test
 		t.Fatalf("expected exactly 1 dead_path for skills/demo/references/missing.md, got %+v", sum.Findings)
 	}
 }
+
+func TestScanRepoInstructionDriftIgnoresNegatedWarningsAndURLPlaceholders(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, root, "package.json", `{"name":"demo","scripts":{"local:gate":"echo ok"}}`)
+	writeTestFile(t, root, "skills/release/SKILL.md", strings.Join([]string{
+		"# Release",
+		"- There is no `npm run ci`. Use `npm run local:gate`.",
+		"- Don't use `npm run update-version`: it was replaced with manual edits.",
+		"- Format links as [Title](URL) or [Docs](link).",
+	}, "\n"))
+	sum := ScanRepoInstructionDrift(root)
+	if sum == nil || sum.TotalDrifted != 0 {
+		t.Fatalf("expected 0 drift for negated script warnings and URL placeholders, got %+v", sum)
+	}
+}

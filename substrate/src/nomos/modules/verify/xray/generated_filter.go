@@ -30,7 +30,10 @@ var auxiliaryTestDirs = map[string]bool{
 	"test": true, "e2e": true, "e2e-tests": true, "component-tests": true, "test-browser": true,
 	"fixtures": true, "__fixtures__": true, "__mocks__": true,
 	"stories": true, "storybook": true, "components-lab": true,
-	"benchmarks": true, "benchmark": true, "fuzzing": true, "fuzz": true, "jmh": true,
+	"benchmarks": true, "benchmark": true, "bench": true, "benches": true,
+	"fuzzing": true, "fuzz": true, "jmh": true,
+	"examples": true, "_examples": true, "docs_src": true, "samples": true,
+	"template": true, "templates": true,
 }
 
 func isGeneratedArtifactFileName(name string) bool {

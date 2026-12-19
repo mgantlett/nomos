@@ -18,16 +18,9 @@ import (
 )
 
 func summarizeFunctionBounds(funcs []polyast.FunctionMetric, th polyast.EngineThresholds) (int, int, int) {
-	maxComp := 0
-	maxFnLOC := 0
-	oversized := 0
+	maxComp, maxFnLOC, oversized := 0, 0, 0
 	for _, fn := range funcs {
-		if fn.Complexity > maxComp {
-			maxComp = fn.Complexity
-		}
-		if fn.LOC > maxFnLOC {
-			maxFnLOC = fn.LOC
-		}
+		maxComp, maxFnLOC = max(maxComp, fn.Complexity), max(maxFnLOC, fn.LOC)
 		if fn.Complexity > th.MaxComplexity || fn.LOC > th.MaxFuncLOC {
 			oversized++
 		}
@@ -45,22 +38,12 @@ func updateBaselineEnvelope(env *XrayBaselineEnvelope, fm fileEvalMetrics) {
 }
 
 func buildHotspotCandidate(fm fileEvalMetrics, th polyast.EngineThresholds) *XrayHotspot {
-	reasons := collectHotspotReasons(fm, th)
 	return &XrayHotspot{
-		File:                 fm.relSlash,
-		Language:             fm.lang,
-		LOC:                  fm.loc,
-		CDS:                  fm.cds,
-		MaxComplexity:        fm.maxComp,
-		MaxFuncLOC:           fm.maxFnLOC,
-		MaxParams:            fm.maxParams,
-		MaxNesting:           fm.maxNesting,
-		Stubs:                fm.stubs,
-		UncheckedErrors:      fm.unchecked,
-		SecretLeaks:          fm.secretLeak,
-		UntrackedWorkarounds: fm.workarounds,
-		SecuritySinks:        fm.sinks,
-		Reasons:              reasons,
+		File: fm.relSlash, Language: fm.lang, LOC: fm.loc, CDS: fm.cds,
+		MaxComplexity: fm.maxComp, MaxFuncLOC: fm.maxFnLOC, MaxParams: fm.maxParams,
+		MaxNesting: fm.maxNesting, Stubs: fm.stubs, UncheckedErrors: fm.unchecked,
+		SecretLeaks: fm.secretLeak, UntrackedWorkarounds: fm.workarounds,
+		SecuritySinks: fm.sinks, Reasons: collectHotspotReasons(fm, th),
 	}
 }
 

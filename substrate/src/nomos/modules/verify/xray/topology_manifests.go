@@ -85,10 +85,21 @@ func resolvePluginJSONEntryFields(relDir string, raw []byte, fileSet, roots map[
 	if json.Unmarshal(raw, &parsed) != nil {
 		return
 	}
+	walkPluginJSONEntryMap(relDir, parsed, 0, fileSet, roots)
+}
+
+func walkPluginJSONEntryMap(relDir string, obj map[string]any, depth int, fileSet, roots map[string]bool) {
+	if depth > 4 || len(obj) == 0 {
+		return
+	}
 	for _, key := range pluginEntryKeys {
-		val, ok := parsed[key].(string)
-		if ok && scriptPathTokRe.MatchString(val) {
+		if val, ok := obj[key].(string); ok && scriptPathTokRe.MatchString(val) {
 			resolveManifestCandidate(relDir, val, fileSet, roots)
+		}
+	}
+	for _, v := range obj {
+		if nested, ok := v.(map[string]any); ok {
+			walkPluginJSONEntryMap(relDir, nested, depth+1, fileSet, roots)
 		}
 	}
 }

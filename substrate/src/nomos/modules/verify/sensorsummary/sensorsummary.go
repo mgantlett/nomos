@@ -203,3 +203,89 @@ func FormatSensorSummaryLine(summary map[string]int, unindexed []string) string 
 	}
 	return line
 }
+
+func scanPolyglotNonCommentLiterals(rel, text string, patterns []string, onHit func(int, string)) {
+	ext := strings.ToLower(filepath.Ext(rel))
+	isRust := ext == ".rs"
+	inBlock := false
+	inRustTest := false
+	for idx, raw := range strings.Split(text, "\n") {
+		if isRust && strings.HasPrefix(strings.TrimSpace(raw), "#[cfg(test)]") {
+			inRustTest = true
+			continue
+		}
+		if inRustTest {
+			continue
+		}
+		line := stripLineComments(raw, ext, &inBlock)
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		for _, p := range patterns {
+			if strings.Contains(line, p) {
+				onHit(idx+1, p)
+			}
+		}
+	}
+}
+
+func stripLineComments(line, ext string, inBlock *bool) string {
+	switch ext {
+	case ".py", ".rb", ".rake", ".sh", ".yaml", ".yml":
+		if idx := findUnquotedSeq(line, "#"); idx >= 0 {
+			return line[:idx]
+		}
+		return line
+	}
+	if *inBlock {
+		end := strings.Index(line, "*/")
+		if end < 0 {
+			return ""
+		}
+		*inBlock = false
+		line = line[end+2:]
+	}
+	return stripSlashCommentsSingleLine(line, inBlock)
+}
+
+func stripSlashCommentsSingleLine(line string, inBlock *bool) string {
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		if line[i] == '"' || line[i] == '\'' || line[i] == '`' {
+			end := consumeQuotedSpan(line, i)
+			b.WriteString(line[i:end])
+			i = end
+			continue
+		}
+		if line[i] == '/' && i+1 < len(line) && line[i+1] == '/' {
+			break
+		}
+		if line[i] == '/' && i+1 < len(line) && line[i+1] == '*' {
+			end := strings.Index(line[i+2:], "*/")
+			if end < 0 {
+				*inBlock = true
+				break
+			}
+			b.WriteByte(' ')
+			i += end + 4
+			continue
+		}
+		b.WriteByte(line[i])
+		i++
+	}
+	return b.String()
+}
+
+func consumeQuotedSpan(line string, start int) int {
+	quote := line[start]
+	for i := start + 1; i < len(line); i++ {
+		if line[i] == '\\' && quote != '`' && i+1 < len(line) {
+			i++
+			continue
+		}
+		if line[i] == quote {
+			return i + 1
+		}
+	}
+	return len(line)
+}

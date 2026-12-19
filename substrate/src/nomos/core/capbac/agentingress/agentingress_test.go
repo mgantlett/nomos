@@ -117,6 +117,11 @@ func TestASC03StealthUnicodeAndGlassWormVariationSelectors(t *testing.T) {
 	if got := ScanStealthUnicode("README.md", benign); len(got) != 0 {
 		t.Fatalf("expected benign UTR-51 emoji sequences to pass, got %+v", got)
 	}
+	// Legitimate Indic virama + ZWJ/ZWNJ sequences (e.g. Malayalam chillu letters in i18n bundles) must pass.
+	indic := []byte("const ml = \"\u0D2E\u0D41\u0D28\u0D4D\u200D\u0D2A\u0D4D \u0D31\u0D4D\u200C\";\n")
+	if got := ScanStealthUnicode("web/i18n.js", indic); len(got) != 0 {
+		t.Fatalf("expected legitimate Indic virama ZWJ/ZWNJ to pass, got %+v", got)
+	}
 	// Build output dirs and hashed Vite chunks are excluded from source Unicode scans.
 	bundleRoot := t.TempDir()
 	writeFixture(t, bundleRoot, ".svelte-kit/output/client/chunk.js", "const a='\u200B';")

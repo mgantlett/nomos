@@ -107,15 +107,30 @@ func isBiDiOverrideRune(r rune) bool {
 
 func isSuspiciousZeroWidthRune(r, prev rune, offset int) bool {
 	switch r {
-	case 0x200B, 0x200C, 0x200E, 0x200F, 0x2060:
+	case 0x200B, 0x200E, 0x200F, 0x2060:
 		return true
+	case 0x200C:
+		return !isIndicViramaRune(prev)
 	case 0xFEFF:
 		return offset > 0
 	case 0x200D:
-		return !isEmojiBaseRune(prev)
+		return !isEmojiBaseRune(prev) && !isIndicViramaRune(prev) && !isEmojiJoinerPrevRune(prev)
 	default:
 		return false
 	}
+}
+
+func isIndicViramaRune(r rune) bool {
+	switch r {
+	case 0x094D, 0x09CD, 0x0A4D, 0x0ACD, 0x0B4D, 0x0BCD, 0x0C4D, 0x0CCD, 0x0D4D, 0x0DCA:
+		return true
+	default:
+		return false
+	}
+}
+
+func isEmojiJoinerPrevRune(r rune) bool {
+	return r == 0xFE0F || (r >= 0x1F3FB && r <= 0x1F3FF)
 }
 
 func isVariationSelectorRune(r rune) bool {

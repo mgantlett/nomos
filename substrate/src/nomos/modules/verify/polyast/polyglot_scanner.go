@@ -92,7 +92,7 @@ func evaluateGoFunc(fn *ast.FuncDecl, fset *token.FileSet, filePath string) Func
 
 	isEmpty := false
 	if fn.Body == nil || len(fn.Body.List) == 0 {
-		isEmpty = true
+		isEmpty = !isGoSealedMarkerMethod(fn)
 	}
 
 	loc := end - start + 1
@@ -111,6 +111,17 @@ func evaluateGoFunc(fn *ast.FuncDecl, fset *token.FileSet, filePath string) Func
 		Documented:     hasDoc,
 		EmptyBlock:     isEmpty,
 	}
+}
+
+func isGoSealedMarkerMethod(fn *ast.FuncDecl) bool {
+	if fn.Recv == nil || fn.Recv.NumFields() != 1 || fn.Name == nil {
+		return false
+	}
+	if fn.Type.Params.NumFields() != 0 || fn.Type.Results.NumFields() != 0 {
+		return false
+	}
+	name := fn.Name.Name
+	return strings.HasPrefix(name, "is") || strings.HasPrefix(name, "sealed") || strings.HasPrefix(name, "marker")
 }
 
 var (

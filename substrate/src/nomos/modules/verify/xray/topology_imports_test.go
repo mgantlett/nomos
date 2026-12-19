@@ -104,3 +104,38 @@ func TestTopologyImports_ESMWorkerURLAndPluginJSONEntrypoint(t *testing.T) {
 			rep.UnreachedFiles, rep.Topology.Dust)
 	}
 }
+
+func TestTopologyImports_WildRepoPrecisionRootsAndAliases(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "wild-roots")
+	mustWrite := func(rel, body string) {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite("composer.json", "{\"name\":\"demo/lib\",\"type\":\"library\",\"autoload\":{\"psr-4\":{\"Demo\\\\\":\"src/\"}}}\n")
+	mustWrite("src/Handler/StreamHandler.php", "<?php\nnamespace Demo\\Handler;\nclass StreamHandler {}\n")
+	mustWrite("fastmcp_slim/fastmcp/__init__.py", "from fastmcp.server.core import run\n")
+	mustWrite("fastmcp_slim/fastmcp/server/core.py", "def run():\n    return 1\n")
+	mustWrite("integrations/codexpp/codexpp.json", "{\"meta\":{\"script\":\"backend/main.mjs\"}}\n")
+	mustWrite("integrations/codexpp/backend/main.mjs", "export function boot() { return 1; }\n")
+	mustWrite("clients/web/package.json", "{\"name\":\"web\",\"main\":\"main.ts\"}\n")
+	mustWrite("clients/web/main.ts", "import { cfg } from '@inspector/core/mcp/config.js';\nexport const x = cfg;\n")
+	mustWrite("core/mcp/config.ts", "export const cfg = 1;\n")
+	mustWrite("build-logic/convention/src/main/kotlin/Plugin.kt", "fun apply() = 1\n")
+	mustWrite("src/Polly.Core/Polly.Core.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n")
+	mustWrite("src/Polly.Core/Policy.cs", "namespace Polly;\npublic class Policy { public int Run() => 1; }\n")
+	mustWrite("examples/demo.ts", "export function demo() { return 1; }\n")
+
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	if rep.UnreachedFiles != 0 {
+		t.Fatalf("expected 0 unreached files across wild-repo precision fixtures, got %d dust=%+v",
+			rep.UnreachedFiles, rep.Topology.Dust)
+	}
+}

@@ -1,6 +1,7 @@
 package polyast
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -50,7 +51,7 @@ func buildBraceFuncMetric(spec braceScanSpec, filePath string, origLines, cleanL
 	cleanBody := cleanLines[sp.startIdx : sp.endIdx+1]
 	header := strings.Join(cleanLines[sp.startIdx:sp.headerEnd+1], " ")
 	empty := isBraceEmpty(origBody, spec.shimMarkers...)
-	if empty && spec.langName == "c/c++" && isCppBenignEmptyDef(filePath, sp.name, header) {
+	if empty && isBenignEmptyDecl(spec.langName, filePath, sp.name, header) {
 		empty = false
 	}
 	if !empty && (spec.langName == langJava || spec.langName == langCSharp) {
@@ -130,6 +131,23 @@ func isKotlinSingleLineExprFunc(header string) bool {
 	}
 	_, closeIdx, ok := ExtractBalancedParenSpan(header, openIdx)
 	return ok && closeIdx+1 < len(header) && strings.Contains(header[closeIdx+1:], "=")
+}
+
+func isBenignEmptyDecl(langName, filePath, name, header string) bool {
+	if langName == "c/c++" {
+		return isCppBenignEmptyDef(filePath, name, header)
+	}
+	if langName == langJava || langName == "kotlin" || langName == langCSharp {
+		base := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
+		if name == base && !strings.Contains(header, "void ") {
+			return true
+		}
+		trimmed := strings.TrimSpace(header)
+		if strings.HasPrefix(trimmed, "abstract ") || strings.Contains(trimmed, " abstract ") {
+			return true
+		}
+	}
+	return false
 }
 
 func isCppBenignEmptyDef(filePath, name, header string) bool {

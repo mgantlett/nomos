@@ -24,12 +24,15 @@ var (
 	phpEntryDirSegments = map[string]bool{
 		"actions": true, "controllers": true, "routes": true, "commands": true,
 		"migrations": true, "installer": true, "bin": true, "drivers": true,
-		"public_html": true, "config": true,
+		"public_html": true, "config": true, "bootstrap": true,
+		"exceptions": true, "providers": true, "factories": true, "seeders": true, "lang": true,
 	}
 )
 
 type phpTopologyIndex struct {
 	psr4            map[string][]string
+	psr4Dirs        []string
+	isLibrary       bool
 	autoloadFiles   map[string]bool
 	fqcnToFile      map[string]string
 	shortClassFiles map[string][]string
@@ -59,6 +62,7 @@ func loadComposerAutoload(absRoot string, idx *phpTopologyIndex) {
 		return
 	}
 	var parsed struct {
+		Type     string `json:"type"`
 		Autoload struct {
 			PSR4  map[string]json.RawMessage `json:"psr-4"`
 			PSR0  map[string]json.RawMessage `json:"psr-0"`
@@ -70,6 +74,12 @@ func loadComposerAutoload(absRoot string, idx *phpTopologyIndex) {
 	}
 	registerComposerPSRMap(parsed.Autoload.PSR4, idx.psr4)
 	registerComposerPSRMap(parsed.Autoload.PSR0, idx.psr4)
+	for _, dirs := range idx.psr4 {
+		idx.psr4Dirs = append(idx.psr4Dirs, dirs...)
+	}
+	_, hasPublicIndex := os.Stat(filepath.Join(absRoot, "public", "index.php"))
+	_, hasArtisan := os.Stat(filepath.Join(absRoot, "artisan"))
+	idx.isLibrary = strings.EqualFold(strings.TrimSpace(parsed.Type), "library") || (len(idx.psr4Dirs) > 0 && hasPublicIndex != nil && hasArtisan != nil)
 	for _, f := range parsed.Autoload.Files {
 		if clean := strings.TrimPrefix(path.Clean(filepath.ToSlash(strings.TrimSpace(f))), "./"); clean != "" && clean != "." {
 			idx.autoloadFiles[clean] = true
@@ -240,5 +250,9 @@ func isPHPEntrypoint(relSlash string, pidx *polyglotTopologyIndex) bool {
 		stem := strings.TrimSuffix(path.Base(lower), path.Ext(lower))
 		return stem == segs[1] || stem == "index"
 	}
-	return false
+	return isPHPPSR4LibraryFile(relSlash, pidx)
+}
+
+func isPHPPSR4LibraryFile(relSlash string, pidx *polyglotTopologyIndex) bool {
+	return pidx != nil && pidx.php != nil && pidx.php.isLibrary && !containsInternalSegment(relSlash) && hasAnyDirPrefix(relSlash, pidx.php.psr4Dirs)
 }

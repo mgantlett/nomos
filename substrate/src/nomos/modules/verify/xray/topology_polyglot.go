@@ -24,6 +24,8 @@ var (
 
 type polyglotTopologyIndex struct {
 	rubyLibRoots []string
+	pyPkgRoots   []string
+	csLibDirs    []string
 	jvmPkgFiles  map[string][]string
 	csNsFiles    map[string][]string
 	php          *phpTopologyIndex
@@ -37,10 +39,14 @@ func buildPolyglotTopologyIndex(in topologyBuildInput, files []string) *polyglot
 		php:         buildPHPTopologyIndex(in.absRoot, in, files),
 	}
 	libSeen := make(map[string]bool)
+	pySeen := make(map[string]bool)
+	csChecked := make(map[string]bool)
 	for _, f := range files {
 		src := in.nonTestSources[f]
 		ext := strings.ToLower(path.Ext(f))
 		switch ext {
+		case ".py":
+			recordPythonPkgRoot(f, pySeen, pidx)
 		case ".rb":
 			recordRubyMetadata(f, libSeen, pidx)
 		case ".java", ".kt", ".kts":
@@ -53,9 +59,20 @@ func buildPolyglotTopologyIndex(in topologyBuildInput, files []string) *polyglot
 				ns := string(m[1])
 				pidx.csNsFiles[ns] = append(pidx.csNsFiles[ns], f)
 			}
+			recordCSharpLibDir(in.absRoot, f, csChecked, pidx)
 		}
 	}
 	return pidx
+}
+
+func recordPythonPkgRoot(rel string, seen map[string]bool, pidx *polyglotTopologyIndex) {
+	if path.Base(rel) != "__init__.py" {
+		return
+	}
+	parent := path.Dir(path.Dir(rel))
+	if parent != "." && parent != "" && !seen[parent] && strings.Count(parent, "/") <= 1 {
+		seen[parent], pidx.pyPkgRoots = true, append(pidx.pyPkgRoots, parent)
+	}
 }
 
 func recordRubyMetadata(rel string, libSeen map[string]bool, pidx *polyglotTopologyIndex) {
@@ -111,7 +128,7 @@ func appendRubyAutoloadImports(imports []string, src []byte) []string {
 	return imports
 }
 
-func resolvePythonImportCandidates(relFile, rawImp string) []string {
+func resolvePythonImportCandidates(relFile, rawImp string, pyPkgRoots []string) []string {
 	trimmed := strings.TrimSpace(rawImp)
 	if trimmed == "" {
 		return nil
@@ -123,6 +140,9 @@ func resolvePythonImportCandidates(relFile, rawImp string) []string {
 	cands := []string{slashed, path.Join("src", slashed)}
 	if srcPre := findEnclosingSegmentPrefix(path.Dir(relFile), "src"); srcPre != "" {
 		cands = append(cands, path.Join(srcPre, slashed))
+	}
+	for _, root := range pyPkgRoots {
+		cands = append(cands, path.Join(root, slashed))
 	}
 	return cands
 }
@@ -210,7 +230,11 @@ func resolvePolyglotImportTargets(relFile, rawImp string, idx *topologyIndexMaps
 		return nil, false
 	}
 	if strings.HasSuffix(relFile, ".py") {
-		return matchPathCandidates(resolvePythonImportCandidates(relFile, rawImp), idx.fileSet), true
+		var pyRoots []string
+		if idx.poly != nil {
+			pyRoots = idx.poly.pyPkgRoots
+		}
+		return matchPathCandidates(resolvePythonImportCandidates(relFile, rawImp, pyRoots), idx.fileSet), true
 	}
 	if strings.HasSuffix(relFile, ".rb") && idx.poly != nil {
 		return matchPathCandidates(resolveRubyImportCandidates(relFile, rawImp, idx.poly.rubyLibRoots), idx.fileSet), true
@@ -259,15 +283,14 @@ func isCSrcUnitExt(ext string) bool {
 	return slices.Contains(workspace.CImplementationExts(), ext)
 }
 
-func appendUniqueEdges(dst []string, additions []string) []string {
+func appendUniqueEdges(dst, additions []string) []string {
 	seen := make(map[string]bool, len(dst))
 	for _, existing := range dst {
 		seen[existing] = true
 	}
 	for _, u := range additions {
 		if !seen[u] {
-			seen[u] = true
-			dst = append(dst, u)
+			seen[u], dst = true, append(dst, u)
 		}
 	}
 	return dst
@@ -305,6 +328,8 @@ func isPolyglotFrameworkOrLibraryEntrypoint(relSlash, lang string, src []byte, p
 		return isPHPEntrypoint(relSlash, pidx)
 	case "java", "kotlin":
 		return springAnnotRe.Match(src)
+	case "csharp":
+		return isCSharpLibraryFile(relSlash, pidx)
 	case "c", "cpp":
 		ext := strings.ToLower(path.Ext(lower))
 		return (ext == ".h" || ext == ".hpp") && (strings.HasPrefix(lower, "include/") || strings.Contains(lower, "/include/"))

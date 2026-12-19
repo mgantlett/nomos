@@ -235,16 +235,8 @@ func ScanBytesForLiterals(rel string, data []byte, patterns []string) []string {
 
 func scanPolyglotLinesForLiterals(rel, text string, patterns []string) []string {
 	var found []string
-	for idx, line := range strings.Split(text, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		for _, p := range patterns {
-			if strings.Contains(line, p) {
-				found = append(found, fmt.Sprintf("%s:%d contains forbidden literal %q", rel, idx+1, p))
-			}
-		}
-	}
+	scanPolyglotNonCommentLiterals(rel, text, patterns, func(lineNo int, p string) {
+		found = append(found, fmt.Sprintf("%s:%d contains forbidden literal %q", rel, lineNo, p))
+	})
 	return found
 }

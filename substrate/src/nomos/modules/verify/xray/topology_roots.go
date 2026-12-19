@@ -2,6 +2,7 @@
 package xray
 
 import (
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -15,9 +16,16 @@ import (
 var (
 	goPackageMainRe = regexp.MustCompile(`(?m)^\s*package\s+main\b`)
 	cMainFuncRe     = regexp.MustCompile(`(?m)\b(?:public\s+static\s+void\s+main|static\s+(?:async\s+)?(?:Task(?:<int>)?|void|int)\s+Main|fun\s+main|int\s+main)\s*\(`)
-	entrypointDirs  = map[string]bool{"routes": true, "pages": true, "cmd": true, "bin": true, "script": true, "scripts": true, "examples": true, "_examples": true, "docs": true, "docs_src": true}
-	jsEntryStems    = map[string]bool{"index": true, "mod": true, "main": true, "cli": true, "server": true, "app": true}
-	pyEntryBases    = map[string]bool{
+	entrypointDirs  = map[string]bool{
+		"routes": true, "pages": true, "cmd": true, "bin": true, "script": true, "scripts": true,
+		"examples": true, "_examples": true, "docs": true, "docs_src": true,
+		"build-logic": true, "build-support": true, "buildSrc": true,
+	}
+	jsEntryStems = map[string]bool{
+		"index": true, "mod": true, "main": true,
+		"cli": true, "server": true, "app": true,
+	}
+	pyEntryBases = map[string]bool{
 		"__main__.py": true, "main.py": true, "app.py": true, "cli.py": true,
 		"manage.py": true, "wsgi.py": true, "asgi.py": true, "setup.py": true,
 	}
@@ -279,4 +287,42 @@ func seedSingleTestReachability(absRoot, testRel string, idx *topologyIndexMaps,
 			enqueue(target)
 		}
 	}
+}
+
+func recordCSharpLibDir(absRoot, rel string, checked map[string]bool, pidx *polyglotTopologyIndex) {
+	for _, dir := range ancestorDirs(path.Dir(rel)) {
+		if checked[dir] || dir == "." {
+			continue
+		}
+		checked[dir] = true
+		fullDir := filepath.Join(absRoot, filepath.FromSlash(dir))
+		if entries, err := os.ReadDir(fullDir); err == nil && isCSharpLibraryDir(fullDir, entries) {
+			pidx.csLibDirs = append(pidx.csLibDirs, dir)
+		}
+	}
+}
+
+func isCSharpLibraryDir(fullDir string, entries []os.DirEntry) bool {
+	for _, ent := range entries {
+		if !ent.IsDir() && strings.HasSuffix(strings.ToLower(ent.Name()), ".csproj") {
+			if raw, err := os.ReadFile(filepath.Join(fullDir, ent.Name())); err == nil {
+				low := strings.ToLower(string(raw))
+				return !strings.Contains(low, "<outputtype>exe</outputtype>") && !strings.Contains(low, "<outputtype>winexe</outputtype>")
+			}
+		}
+	}
+	return false
+}
+
+func hasAnyDirPrefix(relSlash string, dirs []string) bool {
+	for _, dir := range dirs {
+		if dir == "" || strings.HasPrefix(relSlash, dir+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func isCSharpLibraryFile(relSlash string, pidx *polyglotTopologyIndex) bool {
+	return pidx != nil && len(pidx.csLibDirs) > 0 && !containsInternalSegment(relSlash) && hasAnyDirPrefix(relSlash, pidx.csLibDirs)
 }

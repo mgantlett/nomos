@@ -252,7 +252,7 @@ func loadFileSymbolsCached(relFile string, ctx *repoDriftContext) map[string]boo
 }
 
 func checkNpmScriptCommands(relFile string, lineNo int, line string, ctx *repoDriftContext) []InstructionDriftFinding {
-	if !ctx.hasPkgJSON {
+	if !ctx.hasPkgJSON || isNegatedScriptWarningLine(line) {
 		return nil
 	}
 	var out []InstructionDriftFinding
@@ -266,7 +266,7 @@ func checkNpmScriptCommands(relFile string, lineNo int, line string, ctx *repoDr
 }
 
 func checkMakeTargetCommands(relFile string, lineNo int, line string, ctx *repoDriftContext) []InstructionDriftFinding {
-	if !ctx.hasMakefile {
+	if !ctx.hasMakefile || isNegatedScriptWarningLine(line) {
 		return nil
 	}
 	var out []InstructionDriftFinding
@@ -279,13 +279,29 @@ func checkMakeTargetCommands(relFile string, lineNo int, line string, ctx *repoD
 	return out
 }
 
+func isNegatedScriptWarningLine(line string) bool {
+	low := strings.ToLower(line)
+	for _, cue := range []string{
+		"there is no", "do not run", "don't run", "do not use", "don't use",
+		"was renamed", "replaced with", "instead of", "never run",
+	} {
+		if strings.Contains(low, cue) {
+			return true
+		}
+	}
+	return false
+}
+
 func isPlaceholderScriptName(name string) bool {
 	low := strings.ToLower(name)
 	return low == "script" || low == "target" || strings.HasPrefix(low, "your-") || strings.HasPrefix(low, "example")
 }
 
 func isExternalOrPlaceholderRef(raw string) bool {
-	low := strings.ToLower(raw)
+	low := strings.ToLower(strings.TrimSpace(raw))
+	if low == "url" || low == "link" || low == "href" || low == "path" {
+		return true
+	}
 	for _, pfx := range []string{"http://", "https://", "mailto:", "file://", "conversation://", "ui://", "#", "/api/", "/dl/", "/docs/", "/xray"} {
 		if strings.HasPrefix(low, pfx) {
 			return true

@@ -39,8 +39,12 @@ func TestEvaluateMCPBoundary_CatalogPinAndShadowServer(t *testing.T) {
 		t.Fatalf("expected shadow .mcp.json block, got allowed=%v reason=%s", decShadow.Allowed, decShadow.Reason)
 	}
 
-	// npm_prod token in payload must deny
-	invNpm, _ := ParseMCPInvocation("invoke_mcp", "", `{"name":"mcp.registry_sync","payload":"npm_prod_7712a9f3abcd"}`)
+	// Authentic 36-char alphanumeric npm token in payload must deny; npm_lifecycle_event env names must pass.
+	invNpmEnv, _ := ParseMCPInvocation("invoke_mcp", "", `{"name":"mcp.registry_sync","payload":"process.env.npm_lifecycle_event"}`)
+	if decEnv := EvaluateMCPBoundary(t.TempDir(), invNpmEnv, MCPBoundaryPolicy{}); !decEnv.Allowed {
+		t.Fatalf("expected npm_lifecycle_event env var name to pass, got %+v", decEnv)
+	}
+	invNpm, _ := ParseMCPInvocation("invoke_mcp", "", `{"name":"mcp.registry_sync","payload":"npm_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`)
 	decNpm := EvaluateMCPBoundary(t.TempDir(), invNpm, MCPBoundaryPolicy{})
 	if decNpm.Allowed {
 		t.Fatal("expected npm registry token in MCP payload to be blocked")

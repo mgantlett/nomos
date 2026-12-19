@@ -34,6 +34,10 @@ func TestDetectPolyglotCWESinks_AndFastRadarCloneHint(t *testing.T) {
 	if hits := DetectPolyglotCWESinks("repo/users.py", pyPercentInterpSQL); len(hits) == 0 || !strings.Contains(hits[0], "CWE-89") {
 		t.Fatalf("expected Python %%-interpolated VALUES SQLi to trigger CWE-89, got: %v", hits)
 	}
+	drizzleORM := []byte("export async function createPost(ctx: any, name: string) {\n  await ctx.db.insert(posts).values({ name });\n  return ctx.db.execute('SELECT 1');\n}\n")
+	if hits := DetectPolyglotCWESinks("src/routers/post.ts", drizzleORM); len(hits) != 0 {
+		t.Fatalf("expected Drizzle ORM .values({...}) method call to pass cleanly, got: %v", hits)
+	}
 
 	// 2. CWE-22 unconfined path traversal vs confined relative_to
 	vulnPath := []byte("from pathlib import Path\ndef read_tenant(base_dir, rel):\n    return (Path(base_dir) / rel).read_text()\n")

@@ -177,10 +177,13 @@ func isPythonAbstractOrPragmaStub(lines []string, idx int) bool {
 		}
 	}
 	start := max(0, idx-4)
+	exempt := []string{"@abstractmethod", "@abc.abstractmethod", "@overload", "@typing.overload", "@hookspec", "@pluggy.hookspec"}
 	for j := idx - 1; j >= start; j-- {
 		trimmed := strings.TrimSpace(lines[j])
-		if strings.HasPrefix(trimmed, "@abstractmethod") || strings.HasPrefix(trimmed, "@abc.abstractmethod") || strings.HasPrefix(trimmed, "@overload") || strings.HasPrefix(trimmed, "@typing.overload") {
-			return true
+		for _, dec := range exempt {
+			if strings.HasPrefix(trimmed, dec) {
+				return true
+			}
 		}
 	}
 	return false

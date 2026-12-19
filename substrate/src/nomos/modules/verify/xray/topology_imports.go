@@ -280,6 +280,12 @@ func resolveAliasCandidates(trimmed, srcPre string) ([]string, bool) {
 		}
 		return out, true
 	}
+	if strings.HasPrefix(trimmed, "@") && strings.Count(trimmed, "/") >= 2 {
+		parts := strings.SplitN(trimmed, "/", 3)
+		rest := parts[1] + "/" + parts[2]
+		stripped := stripTypeScriptJSExt(rest)
+		return []string{rest, stripped, path.Join("packages", rest), path.Join("packages", stripped)}, true
+	}
 	return nil, false
 }
 
@@ -297,7 +303,7 @@ func resolveBareSpecifierCandidates(relDir, trimmed, srcPre string) []string {
 }
 
 func stripTypeScriptJSExt(p string) string {
-	for _, ext := range []string{".js", ".mjs", ".cjs"} {
+	for _, ext := range []string{".js", ".jsx", ".mjs", ".cjs"} {
 		if strings.HasSuffix(p, ext) {
 			return strings.TrimSuffix(p, ext)
 		}
