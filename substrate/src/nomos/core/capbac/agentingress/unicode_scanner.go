@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 )
 
 // ScanStealthUnicode inspects UTF-8 text for Unicode Tags, Trojan Source BiDi controls,
@@ -100,9 +102,12 @@ func classifyStealthRune(
 		return "unicode_tag", fmt.Sprintf("hidden Unicode Tag character U+%04X detected (Rules File Backdoor)", r)
 	}
 	if isBiDiOverrideRune(r) {
+		if isRegexSanitizerCharClassRune(norm, r, data, offset) {
+			return "", ""
+		}
 		return "bidi_override", fmt.Sprintf("Trojan Source BiDi override rune U+%04X detected", r)
 	}
-	if isSuspiciousZeroWidthRune(r, prev, next, data[afterNext:], offset) {
+	if isSuspiciousZeroWidthRune(norm, r, prev, next, data, afterNext, offset) {
 		return "zero_width", fmt.Sprintf("invisible zero-width rune U+%04X detected", r)
 	}
 	if isSuspiciousVariationSelector(norm, r, prev, next) {
@@ -123,10 +128,32 @@ func isValidScriptJoinerPair(prev, next rune) bool {
 	return isIndicViramaRune(prev) || (isNonLatinNaturalScriptRune(prev) && isNonLatinNaturalScriptRune(next))
 }
 
-func isSuspiciousZeroWidthRune(r, prev, next rune, tail []byte, offset int) bool {
+func isApplicationSourceSanitizerScope(norm string) bool {
+	if IsAgentControlPlaneRelPath(norm) || IsInstructionOrRuleRelPath(norm) {
+		return false
+	}
+	return workspace.IsCorePolyglotLanguage(workspace.LanguageByExt(norm))
+}
+
+func isSanitizerControlRune(r rune) bool {
+	if isBiDiOverrideRune(r) {
+		return true
+	}
+	switch r {
+	case 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0xFEFF:
+		return true
+	default:
+		return false
+	}
+}
+
+func isSuspiciousZeroWidthRune(norm string, r, prev, next rune, data []byte, afterNext, offset int) bool {
+	if isRegexSanitizerCharClassRune(norm, r, data, offset) {
+		return false
+	}
 	switch r {
 	case 0x200B:
-		return !(prev == '*' && next == '/') && !isZWSPStripTupleLiteral(prev, next, tail)
+		return isFlaggedZWSP(norm, prev, next, data, afterNext, offset)
 	case 0x200E, 0x200F, 0x2060:
 		return true
 	case 0x200C:
@@ -140,16 +167,88 @@ func isSuspiciousZeroWidthRune(r, prev, next rune, tail []byte, offset int) bool
 	}
 }
 
+func isFlaggedZWSP(norm string, prev, next rune, data []byte, afterNext, offset int) bool {
+	if prev == '*' && next == '/' {
+		return false
+	}
+	if isZWSPStripTupleLiteral(prev, next, data[afterNext:]) {
+		return false
+	}
+	return !isExplicitNamedZWSPLiteral(norm, prev, next, data, offset)
+}
+
 func isZWSPStripTupleLiteral(prev, next rune, tail []byte) bool {
 	if (prev != '"' && prev != '\'') || next != prev {
 		return false
 	}
 	s := strings.TrimLeft(string(tail[:min(len(tail), 16)]), " \t")
-	if !strings.HasPrefix(s, ",") {
+	if !strings.HasPrefix(s, ",") && !strings.HasPrefix(s, ":") {
 		return false
 	}
 	s = strings.TrimLeft(s[1:], " \t")
 	return strings.HasPrefix(s, `""`) || strings.HasPrefix(s, `''`)
+}
+
+func isExplicitNamedZWSPLiteral(norm string, prev, next rune, data []byte, offset int) bool {
+	if !isApplicationSourceSanitizerScope(norm) || (prev != '"' && prev != '\'') || next != prev {
+		return false
+	}
+	lineStart := strings.LastIndexByte(string(data[:offset]), '\n') + 1
+	if offset-lineStart > 160 {
+		return false
+	}
+	prefix := strings.ToLower(string(data[lineStart:offset]))
+	assignIdx := strings.LastIndexAny(prefix, "=:")
+	if assignIdx < 0 {
+		return false
+	}
+	lhs := prefix[:assignIdx]
+	return strings.Contains(lhs, "zero_width") || strings.Contains(lhs, "zerowidth") || strings.Contains(lhs, "zwsp")
+}
+
+func isRegexSanitizerCharClassRune(norm string, r rune, data []byte, offset int) bool {
+	if !isApplicationSourceSanitizerScope(norm) || !isSanitizerControlRune(r) {
+		return false
+	}
+	lineStart := strings.LastIndexByte(string(data[:offset]), '\n') + 1
+	lineEnd := len(data)
+	if rel := strings.IndexByte(string(data[offset:]), '\n'); rel >= 0 {
+		lineEnd = offset + rel
+	}
+	if lineEnd-lineStart > 256 {
+		return false
+	}
+	return isInsideSanitizerRegexClass(string(data[lineStart:lineEnd]), offset-lineStart)
+}
+
+func isInsideSanitizerRegexClass(line string, col int) bool {
+	openIdx := strings.LastIndex(line[:col], "/[")
+	closeRel := strings.Index(line[col:], "]/")
+	if openIdx < 0 || closeRel < 0 {
+		return false
+	}
+	classBody := line[openIdx+2 : col+closeRel]
+	if len(classBody) == 0 {
+		return false
+	}
+	for _, ch := range classBody {
+		if !isAllowedRegexSanitizerClassRune(ch) {
+			return false
+		}
+	}
+	return true
+}
+
+func isAllowedRegexSanitizerClassRune(ch rune) bool {
+	if unicode.Is(unicode.Cf, ch) || unicode.Is(unicode.Cc, ch) {
+		return true
+	}
+	switch ch {
+	case '\\', '-', '^', 'u', 'x', 'p', 'P', '{', '}':
+		return true
+	default:
+		return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
+	}
 }
 
 func isIndicViramaRune(r rune) bool {

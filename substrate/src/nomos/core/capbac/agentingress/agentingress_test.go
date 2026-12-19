@@ -326,3 +326,36 @@ func TestScanStealthUnicode_UAX31ContextRules(t *testing.T) {
 		t.Fatalf("expected Unicode Tag rune flagged, got %+v", got)
 	}
 }
+
+func TestScanStealthUnicode_AppSourceSanitizersVsAttacks(t *testing.T) {
+	mapEntry := []byte("  '\u200b': '',\n")
+	namedConst := []byte("const ZERO_WIDTH_SPACE = '\u200b';\n")
+	bidiRegex := []byte("const UNSAFE_CHARACTERS = /[\\u0000-\\u001f\\u007f-\\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;\n")
+
+	if got := ScanStealthUnicode("src/report-markdown.ts", mapEntry); len(got) != 0 {
+		t.Fatalf("expected ZWSP map strip entry allowed in app source, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/invitation-text.ts", namedConst); len(got) != 0 {
+		t.Fatalf("expected explicit ZERO_WIDTH_SPACE const allowed in app source, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/upload-filter-summary.ts", bidiRegex); len(got) != 0 {
+		t.Fatalf("expected BiDi sanitizer char-class regex allowed in app source, got %+v", got)
+	}
+	for _, path := range []string{"AGENTS.md", "CLAUDE.md", "skills/setup/SKILL.md"} {
+		if got := ScanStealthUnicode(path, namedConst); len(got) == 0 {
+			t.Fatalf("expected named ZWSP const flagged in control-plane/skill file %s", path)
+		}
+		if got := ScanStealthUnicode(path, bidiRegex); len(got) == 0 {
+			t.Fatalf("expected BiDi regex flagged in control-plane/skill file %s", path)
+		}
+	}
+	if got := ScanStealthUnicode("src/bad.js", []byte("const a = '\u200B';\n")); len(got) == 0 {
+		t.Fatal("expected opaque ZWSP const flagged")
+	}
+	if got := ScanStealthUnicode("src/auth.ts", []byte("const r = /[a-z \u202e admin]/g;\n")); len(got) == 0 {
+		t.Fatal("expected Trojan Source with spaces/words inside regex char class flagged")
+	}
+	if got := ScanStealthUnicode("src/auth.ts", []byte("if (role != \"user\u202e \u2066// admin\u2069\")\n")); len(got) == 0 {
+		t.Fatal("expected Trojan Source string comparison flagged")
+	}
+}
