@@ -668,4 +668,11 @@ External commit-replay audits across 12 code families govern seven brownfield pr
 
 `vscope.IsGeneratedSourceFile` classifies Rails schema manifests (`db/schema.rb`) and machine-generated suffixes as generated artifacts. Canonical suffixes include `.gen.ts`, `.gen.tsx`, `.gen.js`, `.gen.mjs`, `.gen.cjs`, `.gen.go`, `.gen.rs`, `.generated.ts`, `.generated.tsx`, `.generated.js`, `.pb.go`, `_pb2.py`, `_pb2_grpc.py`, `.g.dart`, `.designer.cs`, `.g.cs`, and `_gen.go`. Handwritten rigor gates (`polygate.IsPolyglotTargetFile`) and reachability ratchets (`impact.EvaluateWorktreeUnreachedFiles`) skip those paths. Security scanners continue scanning all tracked source bytes.
 
+### Canonical Workspace File-Role & Rust Lexical View Helpers
+
+`substrate/src/nomos/core/workspace` owns the single canonical file-role and Rust lexical pre-pass helpers shared by `xray` and verification sensors:
+
+- **Generated, Vendored, Locale & Non-Prod Predicates (`file_role.go`):** `IsGeneratedArtifactFileName`, `HasGeneratedFileHeader`, `IsLocaleDataPath`, `IsAuxiliaryNonProdDirSegment`, `IsAuxiliaryNonProdFile`, `HasVendoredAssetPath`, and `HasVendoredAssetHeader`.
+- **Rust Non-Prod Lexical View (`lexical_view.go`):** `StripRustNonProdSpans` blanks Rust line and block comments, inline `#[cfg(test)]` items, and `quote!` templates. It preserves every newline byte for 1:1 line numbering and keeps string literals intact.
+
 Run `nomos verify` to execute all registered DoD quality gates and confirm exit code `0`.
