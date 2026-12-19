@@ -238,3 +238,37 @@ func TestEvaluateWorkspace_SkipsNonControlPlaneVerificationFixturesForUnicode(t 
 		t.Fatalf("expected CLAUDE.md and src/app.py flagged by ASC-UNI-01, got %+v", findings)
 	}
 }
+
+func TestEvaluateWorkspace_Day0StealthUnicodeBaselinePin(t *testing.T) {
+	root := t.TempDir()
+	wfRel := ".github/workflows/dedupe.yml"
+	wfPath := filepath.Join(root, filepath.FromSlash(wfRel))
+	if err := os.MkdirAll(filepath.Dir(wfPath), 0755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	orig := "name: dedupe\nrun: jq 'gsub(\"@\"; \"@\u200b\")'\n"
+	if err := os.WriteFile(wfPath, []byte(orig), 0644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	unpinned := EvaluateWorkspace(root, nil, nil)
+	if len(unpinned) != 1 || unpinned[0].RuleID != RuleStealthUnicode || unpinned[0].SHA256 == "" {
+		t.Fatalf("expected 1 unpinned ASC-UNI-01 finding with SHA256, got %+v", unpinned)
+	}
+
+	pins := CollectBaselinePinCandidates(root)
+	if pins[wfRel] != unpinned[0].SHA256 {
+		t.Fatalf("expected CollectBaselinePinCandidates to capture %s SHA256, got %+v", wfRel, pins)
+	}
+	if got := EvaluateWorkspace(root, nil, pins); len(got) != 0 {
+		t.Fatalf("expected 0 findings for untouched Day-0 pinned ASC-UNI-01 file, got %+v", got)
+	}
+
+	if err := os.WriteFile(wfPath, []byte(orig+"\n# mutated\n"), 0644); err != nil {
+		t.Fatalf("rewrite: %v", err)
+	}
+	mutated := EvaluateWorkspace(root, nil, pins)
+	if len(mutated) != 1 || mutated[0].RuleID != RuleStealthUnicode {
+		t.Fatalf("expected modified pinned file to fail closed with ASC-UNI-01, got %+v", mutated)
+	}
+}

@@ -71,7 +71,7 @@ func EvaluateWorkspace(root string, explicitPins, baselinePins map[string]string
 	var findings []AgentIngressFinding
 	findings = append(findings, ScanAgentManifests(root, pins)...)
 	findings = append(findings, ScanGitAndCITraps(root, pins)...)
-	findings = append(findings, scanWorkspaceStealthUnicode(root)...)
+	findings = append(findings, scanWorkspaceStealthUnicode(root, pins)...)
 	sortFindings(findings)
 	return findings
 }
@@ -101,7 +101,7 @@ func LoadBaselinePins(root string) map[string]string {
 	return env.PinnedAgentConfigs
 }
 
-func scanWorkspaceStealthUnicode(root string) []AgentIngressFinding {
+func scanWorkspaceStealthUnicode(root string, pins map[string]string) []AgentIngressFinding {
 	var findings []AgentIngressFinding
 	if walkErr := filepath.WalkDir(root, func(fullPath string, d fs.DirEntry, err error) error {
 		if err != nil || d == nil {
@@ -113,7 +113,7 @@ func scanWorkspaceStealthUnicode(root string) []AgentIngressFinding {
 			}
 			return nil
 		}
-		findings = append(findings, scanSingleUnicodeWalkEntry(root, fullPath, d)...)
+		findings = append(findings, scanSingleUnicodeWalkEntry(root, fullPath, d, pins)...)
 		return nil
 	}); walkErr != nil {
 		return findings
@@ -121,7 +121,12 @@ func scanWorkspaceStealthUnicode(root string) []AgentIngressFinding {
 	return findings
 }
 
-func scanSingleUnicodeWalkEntry(root, fullPath string, d fs.DirEntry) []AgentIngressFinding {
+func scanSingleUnicodeWalkEntry(
+	root string,
+	fullPath string,
+	d fs.DirEntry,
+	pins map[string]string,
+) []AgentIngressFinding {
 	rel, rErr := filepath.Rel(root, fullPath)
 	if rErr != nil {
 		return nil
@@ -138,7 +143,10 @@ func scanSingleUnicodeWalkEntry(root, fullPath string, d fs.DirEntry) []AgentIng
 	if readErr != nil {
 		return nil
 	}
-	findings := ScanStealthUnicode(relSlash, data)
+	var findings []AgentIngressFinding
+	if !isPinnedDigest(relSlash, data, pins) {
+		findings = ScanStealthUnicode(relSlash, data)
+	}
 	if IsInstructionOrRuleRelPath(relSlash) {
 		findings = append(findings, ScanInstructionPayloads(relSlash, data)...)
 	}

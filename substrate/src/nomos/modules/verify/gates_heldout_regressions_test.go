@@ -330,3 +330,27 @@ func TestWildOSS_FileLOCBoundaryEqualityHeadroom(t *testing.T) {
 		t.Fatalf("expected +120 LOC bloat exceeding baseLOC + MaxFuncLOC to fail closed")
 	}
 }
+
+// @verifies TC-POLY-008
+func TestWildOSS_GeneratedSourceExclusionParity(t *testing.T) {
+	for _, generated := range []string{
+		"src/Models.g.cs",
+		"src/schema.generated.ts",
+		"api/user_pb2.py",
+		"db/schema.rb",
+		"services/billing/db/schema.rb",
+	} {
+		if polygate.IsPolyglotTargetFile(generated) {
+			t.Fatalf("expected generated artifact %q excluded from IsPolyglotTargetFile", generated)
+		}
+	}
+	for _, handwritten := range []string{
+		"src/Models.cs",
+		"src/schema.ts",
+		"app/models/user.rb",
+	} {
+		if !polygate.IsPolyglotTargetFile(handwritten) {
+			t.Fatalf("expected handwritten file %q retained in IsPolyglotTargetFile", handwritten)
+		}
+	}
+}

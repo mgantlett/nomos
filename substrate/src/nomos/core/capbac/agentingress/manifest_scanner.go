@@ -71,6 +71,11 @@ func CollectBaselinePinCandidates(root string) map[string]string {
 			candidates[f.File] = f.SHA256
 		}
 	}
+	for _, f := range scanWorkspaceStealthUnicode(root, nil) {
+		if f.RuleID == RuleStealthUnicode && f.SHA256 != "" {
+			candidates[f.File] = f.SHA256
+		}
+	}
 	if len(candidates) == 0 {
 		return nil
 	}

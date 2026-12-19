@@ -91,7 +91,7 @@ func filterNetNewNonEntrypointFiles(ctx *vscope.VerifyContext, root string, modi
 	var out []string
 	for _, entry := range modified {
 		rel, full, ok := resolveBoundaryTargetFile(root, entry)
-		if !ok || IsTestSourceFile(rel) || isExemptReachabilityRoot(rel, full) {
+		if !ok || IsTestSourceFile(rel) || vscope.IsGeneratedSourceFile(rel) || isExemptReachabilityRoot(rel, full) {
 			continue
 		}
 		if baseRef != "" && fileExistedAtRef(root, baseRef, rel) {

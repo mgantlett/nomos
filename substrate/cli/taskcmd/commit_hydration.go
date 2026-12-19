@@ -135,6 +135,11 @@ func HydrateCommitMessage(ctx commitHydrationContext, opts *CommitCmdOptions) st
 	if strings.TrimSpace(rawSummary) == "" && walkFile == "" {
 		if convSubj, ok := extractConventionalSubject(expRationale); ok {
 			rawSummary = convSubj
+			if idx := strings.IndexByte(expRationale, '\n'); idx >= 0 {
+				expRationale = strings.TrimSpace(expRationale[idx+1:])
+			} else {
+				expRationale = ""
+			}
 		}
 	}
 

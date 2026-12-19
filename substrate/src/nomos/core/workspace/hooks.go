@@ -16,12 +16,22 @@ export NOMOS_IN_GIT_HOOK=1
         exit 0
     fi
 
+    NOMOS_CFG="$REPO_ROOT/nomos.yaml"
+    if [ ! -f "$NOMOS_CFG" ]; then
+        COMMON_DIR=$(git rev-parse --git-common-dir 2>/dev/null)
+        if [ -n "$COMMON_DIR" ]; then
+            COMMON_ROOT=$(cd "$COMMON_DIR/.." 2>/dev/null && pwd)
+            if [ -n "$COMMON_ROOT" ] && [ -f "$COMMON_ROOT/nomos.yaml" ]; then
+                NOMOS_CFG="$COMMON_ROOT/nomos.yaml"
+            fi
+        fi
+    fi
     IS_BRANCH_MODE=0
-    if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/nomos.yaml" ] && grep -qE '^[[:space:]]*isolation_mode:[[:space:]]*["'\'']?branch["'\'']?([[:space:]]*(#.*)?)?$' "$REPO_ROOT/nomos.yaml"; then
+    if [ -f "$NOMOS_CFG" ] && grep -qE '^[[:space:]]*isolation_mode:[[:space:]]*["'\'']?branch["'\'']?([[:space:]]*(#.*)?)?$' "$NOMOS_CFG"; then
         IS_BRANCH_MODE=1
     fi
     IS_SHADOW_MODE=0
-    if [[ "$IS_BRANCH_MODE" == "1" ]] && grep -qE '^[[:space:]]*shadow_mode:[[:space:]]*true([[:space:]]*(#.*)?)?$' "$REPO_ROOT/nomos.yaml"; then
+    if [[ "$IS_BRANCH_MODE" == "1" ]] && grep -qE '^[[:space:]]*shadow_mode:[[:space:]]*true([[:space:]]*(#.*)?)?$' "$NOMOS_CFG"; then
         IS_SHADOW_MODE=1
     fi
     IS_DAY0_BOOTSTRAP=0
@@ -147,8 +157,18 @@ const CommitMsgHookScript = `#!/usr/bin/env bash
     fi
 
     REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
+    NOMOS_CFG="$REPO_ROOT/nomos.yaml"
+    if [ ! -f "$NOMOS_CFG" ]; then
+        COMMON_DIR=$(git rev-parse --git-common-dir 2>/dev/null)
+        if [ -n "$COMMON_DIR" ]; then
+            COMMON_ROOT=$(cd "$COMMON_DIR/.." 2>/dev/null && pwd)
+            if [ -n "$COMMON_ROOT" ] && [ -f "$COMMON_ROOT/nomos.yaml" ]; then
+                NOMOS_CFG="$COMMON_ROOT/nomos.yaml"
+            fi
+        fi
+    fi
     IS_BRANCH_MODE=0
-    if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/nomos.yaml" ] && grep -qE '^[[:space:]]*isolation_mode:[[:space:]]*["'\'']?branch["'\'']?([[:space:]]*(#.*)?)?$' "$REPO_ROOT/nomos.yaml"; then
+    if [ -f "$NOMOS_CFG" ] && grep -qE '^[[:space:]]*isolation_mode:[[:space:]]*["'\'']?branch["'\'']?([[:space:]]*(#.*)?)?$' "$NOMOS_CFG"; then
         IS_BRANCH_MODE=1
     fi
 
@@ -204,7 +224,18 @@ const CommitMsgHookScript = `#!/usr/bin/env bash
             echo -e "\n\e[31m❌ Commit Blocked: Missing 'Task: ${SUBJECT_KEY}' Git trailer matching subject prefix.\e[0m"
             exit 1
         fi
-        BODY_PROSE=$(tail -n +2 "$1" | grep -vE '^[[:space:]]*#' | grep -vE '^___+[[:space:]]*$' | grep -vE '^[A-Za-z][A-Za-z0-9-]*:[[:space:]]+' | tr -d '[:space:]')
+        RAW_BODY=""
+        LINE_NO=0
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            LINE_NO=$((LINE_NO + 1))
+            [[ "$LINE_NO" -le 1 ]] && continue
+            line="${line%$'\r'}"
+            [[ "$line" =~ ^___+[[:space:]]*$ ]] && break
+            [[ "$line" =~ ^[[:space:]]*# ]] && continue
+            [[ "$line" =~ ^(Task|Twin|Signed-off-by|Co-authored-by|Reviewed-by|Acked-by|Tested-by|Refs|Fixes):[[:space:]]+ ]] && continue
+            RAW_BODY+="$line"
+        done < "$1"
+        BODY_PROSE=$(printf '%s' "$RAW_BODY" | tr -d '[:space:]')
         if [[ "${#BODY_PROSE}" -lt 10 ]]; then
             echo -e "\n\e[31m❌ Commit Blocked: Commit body requires substantive rationale prose above the 'Task:' trailer.\e[0m"
             exit 1

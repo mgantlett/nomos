@@ -15,6 +15,7 @@ func ScanStealthUnicode(relSlash string, data []byte) []AgentIngressFinding {
 	}
 	norm := NormalizeRelSlash(relSlash)
 	var findings []AgentIngressFinding
+	var digest string
 	line := 1
 	var prev rune
 	seenKind := make(map[string]bool)
@@ -40,12 +41,16 @@ func ScanStealthUnicode(relSlash string, data []byte) []AgentIngressFinding {
 		}
 		if kind, detail := classifyStealthRune(r, prev, nextRune, offset); kind != "" && !seenKind[kind] {
 			seenKind[kind] = true
+			if digest == "" {
+				digest = ComputeSHA256Hex(data)
+			}
 			findings = append(findings, AgentIngressFinding{
 				RuleID:  RuleStealthUnicode,
 				File:    norm,
 				Line:    line,
 				Summary: detail,
 				Remedy:  "strip invisible Unicode tags, BiDi overrides, zero-width characters, or variation selectors from the file",
+				SHA256:  digest,
 			})
 		}
 		prev = r

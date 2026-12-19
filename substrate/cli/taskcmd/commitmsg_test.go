@@ -1,10 +1,14 @@
 package taskcmd
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/task"
 )
 
@@ -121,5 +125,64 @@ func TestNormalizeCommitSubject_DowngradesTestOnlyAndTimeoutFeats(t *testing.T) 
 	)
 	if !strings.HasPrefix(gotTestOnly, "test(cli):") {
 		t.Fatalf("expected test-only diff feat to downgrade to test(cli):, got %q", gotTestOnly)
+	}
+}
+
+func TestHydrateCommitMessage_ChoreConventionalInlineSummaryPassesHook(t *testing.T) {
+	dir := t.TempDir()
+	mustRun := func(args ...string) {
+		t.Helper()
+		cmd := workspace.SafeGitCommand(dir, args...)
+		cmd.Env = append(cmd.Env, "GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v (%s)", args, err, string(out))
+		}
+	}
+	mustRun("init", "-b", "main")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("init\n"), 0644); err != nil {
+		t.Fatalf("write README: %v", err)
+	}
+	mustRun("add", "README.md")
+	mustRun("commit", "-m", "chore: initial")
+
+	rec := &task.TaskRecord{
+		Key:         "SUB-901",
+		Title:       "Wave-3 torture smoke note",
+		Description: "Atomic 1-turn chore worktree",
+	}
+	opts := &CommitCmdOptions{
+		Rationale:  "docs: wave3 torture smoke",
+		TaskRecord: rec,
+	}
+	msg := HydrateCommitMessage(commitHydrationContext{
+		taskKey:     "SUB-901",
+		taskRecord:  rec,
+		stagedFiles: []string{"README.md"},
+	}, opts)
+	if !strings.HasPrefix(msg, "[SUB-901] docs: wave3 torture smoke\n\n") {
+		t.Fatalf("expected inline conventional summary promoted to subject, got:\n%s", msg)
+	}
+	parts := strings.SplitN(msg, "\n\n", 3)
+	if len(parts) < 2 || strings.HasPrefix(parts[1], "docs:") {
+		t.Fatalf("expected non-trailer synthesized rationale body instead of duplicated docs: line, got:\n%s", msg)
+	}
+
+	msgFile := filepath.Join(dir, "COMMIT_EDITMSG")
+	hookFile := filepath.Join(dir, "commit-msg")
+	if err := os.WriteFile(msgFile, []byte(msg), 0644); err != nil {
+		t.Fatalf("write msgFile: %v", err)
+	}
+	if err := os.WriteFile(hookFile, []byte(workspace.CommitMsgHookScript), 0755); err != nil {
+		t.Fatalf("write hookFile: %v", err)
+	}
+	bashBin, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatalf("bash not found: %v", err)
+	}
+	cmd := workspace.SafeGitCommand(dir)
+	cmd.Path = bashBin
+	cmd.Args = []string{bashBin, hookFile, msgFile}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("CommitMsgHookScript rejected hydrated chore commit: %v\noutput:\n%s\nmsg:\n%s", err, string(out), msg)
 	}
 }

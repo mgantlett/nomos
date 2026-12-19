@@ -212,3 +212,24 @@ func matchGlobSegments(patSegs, relSegs []string) bool {
 	}
 	return matchGlobSegments(patSegs[1:], relSegs[1:])
 }
+
+var generatedSourceSuffixes = []string{
+	".gen.ts", ".gen.tsx", ".gen.js", ".gen.mjs", ".gen.cjs",
+	".gen.go", ".gen.rs", ".generated.ts", ".generated.tsx", ".generated.js",
+	".pb.go", "_pb2.py", "_pb2_grpc.py", ".g.dart", ".designer.cs", ".g.cs",
+	"_gen.go",
+}
+
+// IsGeneratedSourceFile reports whether p is a machine-generated artifact or Rails schema file excluded from handwritten rigor gates (@intent polyglot_ast_gate_spec.md).
+func IsGeneratedSourceFile(p string) bool {
+	lower := strings.ToLower(NormalizeSlashPath(p))
+	if lower == "db/schema.rb" || strings.HasSuffix(lower, "/db/schema.rb") {
+		return true
+	}
+	for _, suf := range generatedSourceSuffixes {
+		if strings.HasSuffix(lower, suf) {
+			return true
+		}
+	}
+	return false
+}
