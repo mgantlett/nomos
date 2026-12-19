@@ -27,7 +27,7 @@ import (
 )
 
 // RootCmdVersion defines the statutory release version of Nomos v4.
-var RootCmdVersion = "4.50.1"
+var RootCmdVersion = "4.50.2"
 
 func init() {
 	tui.ResolveAppVersion = func() string { return RootCmdVersion }

@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [v4.50.2] - 2026-12-19
+
+> Calibrate 12-language brownfield polyglot gates and Day-0 baseline envelope for v4.50.2; Include pyright: ignore in Python `suppression_escape` detector; Honor `nomos.yaml` `default_branch` and vscode settings in PreCommitHookScript; Enroll 12-language polyast `corpus_command` and 4ms `benchmark_ratchet` in `nomos.yaml` (Apache 2.0)
+
+### Agent Upgrade & New Surfaces
+- **Upgrade**: `nomos update --check --json` (inspect `upgrade_command`, upgrade binary, then run `nomos update --sync-workspace`).
+- **Zero-Install Scan**: `npx @mgantlett/nomos@4.50.2 xray . --json` or `uvx nomos-cli xray . --json`.
+- **Active Surfaces**: `nomos.yaml`, `nomos verify`, `workspace`.
+
+### Intent & Specifications (`nomos.yaml`)
+- **Enroll 12-language polyast `corpus_command` and 4ms `benchmark_ratchet` in `nomos.yaml` (`INT-2784`)**: Wire 12-language polyast `corpus_command` and 4ms `benchmark_ratchet` in `nomos.yaml`.
+
+### Verification & Quality Gates (`nomos verify`)
+- **Calibrate 12-language brownfield polyglot gates and Day-0 baseline envelope for v4.50.2 (`INT-2782`, `SUB-4778`)**: Calibrate 12-language brownfield ratchets, Day-0 baseline envelope, and PSR-12 PHP signatures.
+- **Calibrate local chore commit-msg hydration, ASC-UNI-01 Day-0 pins, and generated file exclusion (`INT-2786`, `SUB-4789`)**.
+
+### Configuration & Workspace (`workspace`)
+- **Honor `nomos.yaml` `default_branch` and vscode settings in PreCommitHookScript (`SUB-4800`)**: Honor configured `default_branch` and vscode settings in pre-commit branch guard.
+
+### Release & Packaging
+- **Include pyright: ignore in Python `suppression_escape` detector (`SUB-4780`)**.
+
+---
+
 ## [v4.50.1] - 2026-12-17
 > Copilot trustedFolders, tracked `settings.json` handshake guard, OpenCode cwd, and ShellGuard git plumbing; Gofmt, vertical spacing, wrapper-burst, and anti-boilerplate docstrings with greybeard refactoring pass; Polyast delimiter body walker for semicolon-free JS/TS and hoist hookcmd HEAD constant; Calibrate wild-OSS AST gates for Go comma-ok assertions, verification-fixture ASC-UNI-01, OnceLock loop amplification, typing/example stubs, and benign magic strings (Apache 2.0)
 
