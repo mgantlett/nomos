@@ -200,3 +200,86 @@ func TestNomosSubstrateZeroNearCloneShingles(t *testing.T) {
 		t.Fatalf("expected 0 Type-3 near-clone shingle pairs across nomos substrate, got %d", len(near))
 	}
 }
+
+func TestDetectStructuralClones_JSAndPHPExactAndType3Shingles(t *testing.T) {
+	jsA := []byte(`export function normalizeOrderItems(rows) {
+  const out = [];
+  const seen = new Set();
+  let skipped = 0;
+  for (const raw of rows) {
+    const clean = String(raw || '').trim();
+    if (!clean) {
+      skipped += 1;
+      continue;
+    }
+    if (clean.startsWith('#')) {
+      skipped += 1;
+      continue;
+    }
+    const lower = clean.toLowerCase();
+    const trimmed = lower.replace(/;$/, '').trim();
+    if (trimmed === 'none') {
+      skipped += 1;
+      continue;
+    }
+    if (seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    const clipped = trimmed.length > 64 ? trimmed.slice(0, 64) : trimmed;
+    out.push(clipped);
+  }
+  if (skipped > 100 || out.length === 0) {
+    return [];
+  }
+  return out;
+}
+`)
+	jsB := []byte(`export function normalizeInvoiceItems(rows) {
+  const out = [];
+  const seen = new Set();
+  let skipped = 0;
+  for (const raw of rows) {
+    const clean = String(raw || '').trim();
+    if (!clean) {
+      skipped += 1;
+      continue;
+    }
+    if (clean.startsWith('//')) {
+      skipped += 1;
+      continue;
+    }
+    const lower = clean.toLowerCase();
+    const trimmed = lower.replace(/;$/, '').trim();
+    if (trimmed === 'null') {
+      skipped += 1;
+      continue;
+    }
+    if (seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    const clipped = trimmed.length > 128 ? trimmed.slice(0, 128) : trimmed;
+    out.push(clipped);
+  }
+  if (skipped > 200 || out.length === 0) {
+    return [];
+  }
+  return out;
+}
+`)
+	jsB = append(jsB[:len(jsB)-len("  return out;\n}\n")], []byte("  out.sort();\n  return out;\n}\n")...)
+	nearJS := astdebt.DetectStructuralClones(map[string][]byte{"a.js": jsA, "b.js": jsB}, astdebt.DefaultMinCloneLines)
+	if len(nearJS) != 1 || len(nearJS[0].Occurrences) != 2 {
+		t.Fatalf("expected 1 JS Type-3 shingle near-clone group, got %+v", nearJS)
+	}
+	exactJS := astdebt.DetectStructuralClones(map[string][]byte{"a.js": jsA, "b.js": jsA}, astdebt.DefaultMinCloneLines)
+	if len(exactJS) != 1 {
+		t.Fatalf("expected exact JS clone not to be double-counted by shingles, got %d (%+v)", len(exactJS), exactJS)
+	}
+	phpFn := []byte("<?php\nfunction cleanRows(array $rows): array {\n  $out = [];\n  foreach ($rows as $row) {\n    $t = trim($row);\n    if ($t === '') {\n      continue;\n    }\n    $out[] = strtolower($t);\n  }\n  return $out;\n}\n")
+	exactPHP := astdebt.DetectStructuralClones(map[string][]byte{"a.php": phpFn, "b.php": phpFn}, astdebt.DefaultMinCloneLines)
+	if len(exactPHP) != 1 {
+		t.Fatalf("expected 1 PHP exact clone group, got %+v", exactPHP)
+	}
+}

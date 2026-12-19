@@ -379,7 +379,7 @@ func collectFileDesignSlopHits(wtRoot, absPath, relFile string, data []byte) []s
 
 // IsIgnoredSecretFile reports whether path is a test suite or binary/checksum artifact exempt from secret token scanning (@intent polyglot_ast_gate_spec.md).
 func IsIgnoredSecretFile(path string) bool {
-	if strings.HasSuffix(path, "_test.go") {
+	if impact.IsTestSourceFile(filepath.ToSlash(path)) {
 		return true
 	}
 	switch filepath.Ext(path) {

@@ -1,8 +1,10 @@
 package verify
 
 import (
-	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/vscope"
+	"strings"
 	"testing"
+
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/vscope"
 )
 
 func TestCapBACLeaseGate_Baseline(t *testing.T) {
@@ -61,5 +63,22 @@ func TestCollectPolyglotStringLiterals_IgnoresBlockCommentsAndSuppressMessage(t 
 	collectPolyglotStringLiteralsFromBytes("cs/Repo.cs", csSrc, csCounts)
 	if csCounts["cs"]["Grandfathered"] != 0 || csCounts["cs"]["REAL_CONST"] != 1 {
 		t.Fatalf("expected SuppressMessage ignored and REAL_CONST counted, got %+v", csCounts["cs"])
+	}
+}
+
+func TestCollectPolyglotStringLiterals_FiltersBenignPropertyKeys(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("const rows = [\n")
+	for i := 0; i < 12; i++ {
+		b.WriteString("  { \"title\": \"x\", \"reason\": \"y\", \"dll\": \"user32.dll\" },\n")
+	}
+	b.WriteString("];\n")
+	counts := make(map[string]map[string]int)
+	collectPolyglotStringLiteralsFromBytes("src/win.js", []byte(b.String()), counts)
+	if counts["src"]["title"] != 0 || counts["src"]["reason"] != 0 {
+		t.Fatalf("expected benign property keys filtered, got %+v", counts["src"])
+	}
+	if counts["src"]["user32.dll"] != 12 {
+		t.Fatalf("expected user32.dll counted 12 times, got %+v", counts["src"])
 	}
 }

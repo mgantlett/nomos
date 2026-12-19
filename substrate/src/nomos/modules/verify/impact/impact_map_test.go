@@ -52,6 +52,8 @@ func TestIsTestSourceFile_RecognizesRustAndDirectoryTests(t *testing.T) {
 		{"src/benches/perf.rs", true},
 		{"src/__tests__/helper.ts", true},
 		{"cockpit/src/foo_tests.rs", true},
+		{"scripts/test-opencode-hook-local.mjs", true},
+		{"test/helper.js", true},
 		{"cockpit/src/ui/draw.rs", false},
 		{"crates/delve/src/rules/cards.rs", false},
 	}

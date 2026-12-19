@@ -62,3 +62,26 @@ func TestScanRepoInstructionDriftDetectsPathsScriptsAndSymbols(t *testing.T) {
 		t.Fatal("expected total_drifted=6 above observed_instruction_drift=5 to fail closed")
 	}
 }
+
+func TestScanRepoInstructionDriftResolvesNestedSkillRelativeAndRootLinks(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, root, "substrate/app.go", "package app\n\nfunc Run() {}\n")
+	writeTestFile(t, root, "scripts/root_tool.py", "print('root')\n")
+	writeTestFile(t, root, "skills/demo/references/guide.md", "# Guide\n")
+	writeTestFile(t, root, "skills/demo/scripts/helper.py", "print('skill')\n")
+	writeTestFile(t, root, "skills/demo/SKILL.md", strings.Join([]string{
+		"# Demo Skill",
+		"- Valid doc-relative [references/guide.md](references/guide.md)",
+		"- Valid doc-relative backtick `scripts/helper.py`",
+		"- Missing doc-relative [references/missing.md](references/missing.md)",
+	}, "\n"))
+	writeTestFile(t, root, "docs/AGENTS.md", "See [substrate/app.go](substrate/app.go) for the entrypoint.\n")
+
+	sum := ScanRepoInstructionDrift(root)
+	if sum == nil || sum.FilesChecked != 2 {
+		t.Fatalf("expected 2 instruction files checked, got %+v", sum)
+	}
+	if sum.DeadPaths != 1 || len(sum.Findings) != 1 || sum.Findings[0].Target != "skills/demo/references/missing.md" {
+		t.Fatalf("expected exactly 1 dead_path for skills/demo/references/missing.md, got %+v", sum.Findings)
+	}
+}

@@ -120,7 +120,7 @@ func hasTestDirSegment(rel string) bool {
 		return false
 	}
 	for _, seg := range strings.Split(dir, "/") {
-		if seg == "tests" || seg == "__tests__" || seg == "benches" {
+		if seg == "test" || seg == "tests" || seg == "__tests__" || seg == "benches" {
 			return true
 		}
 	}

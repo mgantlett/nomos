@@ -77,3 +77,30 @@ func TestTopologyImports_RustWorkspaceModsPathsAndTests(t *testing.T) {
 			rep.UnreachedFiles, rep.Topology.Dust)
 	}
 }
+
+func TestTopologyImports_ESMWorkerURLAndPluginJSONEntrypoint(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "esm-worker-plugin")
+	mustWrite := func(rel, body string) {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite("package.json", "{\"name\":\"demo\",\"main\":\"src/index.js\"}\n")
+	mustWrite("src/index.js", "export function boot() { return new Worker(new URL('./index_worker.js', import.meta.url)); }\n")
+	mustWrite("src/index_worker.js", "export function runWorker() { return 1; }\n")
+	mustWrite("integrations/plugin/plugin.json", "{\"name\":\"demo-plugin\",\"script\":\"backend/main.mjs\"}\n")
+	mustWrite("integrations/plugin/backend/main.mjs", "export function start() { return 2; }\n")
+
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	if rep.UnreachedFiles != 0 {
+		t.Fatalf("expected 0 unreached files for ESM worker URL and plugin.json entrypoint, got %d dust=%+v",
+			rep.UnreachedFiles, rep.Topology.Dust)
+	}
+}

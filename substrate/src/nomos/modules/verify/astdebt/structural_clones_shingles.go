@@ -16,7 +16,8 @@ var (
 	polyglotNumberLitRe = regexp.MustCompile(`\b\d+(?:\.\d+)?\b`)
 	polyglotSelfCallRe  = regexp.MustCompile(`\b(?:self|this)\.[A-Za-z_][A-Za-z0-9_]*\(`)
 	polyglotSpaceRe     = regexp.MustCompile(`\s+`)
-	polyglotCloneLangs  = makeWordSet("typescript svelte python ruby rust c cpp java kotlin csharp")
+	polyglotCloneLangs  = makeWordSet("javascript typescript svelte python ruby rust c cpp java kotlin csharp php")
+	maxShingleCandsLang = 1500
 )
 
 func collectGoStmtShapeTokens(body *ast.BlockStmt) []string {
@@ -185,4 +186,83 @@ func normalizePolyglotLines(lines []string, normSelf bool) (string, int) {
 		cleaned = append(cleaned, polyglotSpaceRe.ReplaceAllString(norm, " "))
 	}
 	return strings.Join(cleaned, "|"), len(cleaned)
+}
+
+func extractPolyglotShingleCandidates(lang, relPath string, src []byte) []goShingleCandidate {
+	if lang == "" || lang == "svelte" || len(src) == 0 {
+		return nil
+	}
+	funcs, err := polyast.ExtractFunctions(lang, relPath, src)
+	if err != nil || len(funcs) == 0 {
+		return nil
+	}
+	lines := strings.Split(string(src), "\n")
+	canon := filepath.ToSlash(relPath)
+	var out []goShingleCandidate
+	for _, fn := range funcs {
+		if cand, ok := buildPolyglotShingleCandidate(lang, canon, fn, lines); ok {
+			out = append(out, cand)
+		}
+	}
+	return out
+}
+
+func buildPolyglotShingleCandidate(
+	lang, canon string,
+	fn polyast.FunctionMetric,
+	lines []string,
+) (goShingleCandidate, bool) {
+	startIdx, endIdx := fn.Line-1, fn.Line-1+fn.LOC
+	if fn.LOC < minNearCloneLines || startIdx < 0 || endIdx > len(lines) {
+		return goShingleCandidate{}, false
+	}
+	skel, stmtCount := normalizePolyglotLines(lines[startIdx:endIdx], false)
+	if stmtCount < minNearCloneStmtCount || len(skel) < 36 {
+		return goShingleCandidate{}, false
+	}
+	shingles := buildSortedStmtTrigrams(strings.Split(skel, "|"))
+	if len(shingles) < minNearCloneShared {
+		return goShingleCandidate{}, false
+	}
+	return goShingleCandidate{
+		lang: lang, file: canon, funcName: fn.Name,
+		startLine: fn.Line, endLine: fn.Line + fn.LOC - 1, loc: fn.LOC,
+		exactHash: hashSkeleton(lang + ":" + skel), shingles: shingles,
+	}, true
+}
+
+func sortAndCompareShingleCandidates(cands []goShingleCandidate, exactBuckets map[string][]cloneBlockCandidate) []CloneGroup {
+	sort.Slice(cands, func(i, j int) bool {
+		if cands[i].lang != cands[j].lang {
+			return cands[i].lang < cands[j].lang
+		}
+		if len(cands[i].shingles) != len(cands[j].shingles) {
+			return len(cands[i].shingles) < len(cands[j].shingles)
+		}
+		return cands[i].file < cands[j].file || (cands[i].file == cands[j].file && cands[i].startLine < cands[j].startLine)
+	})
+	var groups []CloneGroup
+	for i := 0; i < len(cands); i++ {
+		minLen := float64(len(cands[i].shingles))
+		for j := i + 1; j < len(cands); j++ {
+			if cands[j].lang != cands[i].lang || minLen/float64(len(cands[j].shingles)) < minNearCloneJaccard {
+				break
+			}
+			if cg, ok := compareGoShinglePair(cands[i], cands[j], exactBuckets); ok {
+				groups = append(groups, cg)
+			}
+		}
+	}
+	sort.Slice(groups, func(i, j int) bool { return groups[i].Hash < groups[j].Hash })
+	return groups
+}
+
+func extractFileShingleCandidates(rel string, src []byte) []goShingleCandidate {
+	if strings.HasSuffix(rel, ExtGo) {
+		return extractGoShingleCandidates(rel, src)
+	}
+	if lang := polyast.DetectLanguage(rel); polyglotCloneLangs[lang] && lang != "svelte" {
+		return extractPolyglotShingleCandidates(lang, rel, src)
+	}
+	return nil
 }

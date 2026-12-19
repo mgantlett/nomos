@@ -44,7 +44,7 @@ func scanSingleInstructionFile(relFile, body string, ctx *repoDriftContext) []In
 		}
 		if !inFence {
 			out = append(out, checkMarkdownLinksOnLine(relFile, baseDir, lineNo, line, ctx)...)
-			out = append(out, checkBacktickRefsOnLine(relFile, lineNo, line, ctx)...)
+			out = append(out, checkBacktickRefsOnLine(relFile, baseDir, lineNo, line, ctx)...)
 		}
 		out = append(out, checkNpmScriptCommands(relFile, lineNo, line, ctx)...)
 		out = append(out, checkMakeTargetCommands(relFile, lineNo, line, ctx)...)
@@ -119,14 +119,43 @@ func checkMarkdownLinksOnLine(relFile, baseDir string, lineNo int, line string, 
 			continue
 		}
 		resolved := resolveDocRelativePath(baseDir, pathPart)
-		if f := verifyTargetPathAndSymbol(relFile, lineNo, resolved, symPart, "linked file absent from repository", ctx); f != nil {
+		if f := verifyDocOrRootLink(relFile, baseDir, lineNo, pathPart, resolved, symPart, ctx); f != nil {
 			out = append(out, *f)
 		}
 	}
 	return out
 }
 
-func checkBacktickRefsOnLine(relFile string, lineNo int, line string, ctx *repoDriftContext) []InstructionDriftFinding {
+func verifyDocOrRootLink(
+	relFile string,
+	baseDir string,
+	lineNo int,
+	pathPart string,
+	resolved string,
+	symPart string,
+	ctx *repoDriftContext,
+) *InstructionDriftFinding {
+	f := verifyTargetPathAndSymbol(relFile, lineNo, resolved, symPart, "linked file absent from repository", ctx)
+	if f == nil || f.Kind != "dead_path" || baseDir == "." || baseDir == "" {
+		return f
+	}
+	if strings.HasPrefix(pathPart, ".") || strings.HasPrefix(pathPart, "/") {
+		return f
+	}
+	rootClean := filepath.ToSlash(filepath.Clean(pathPart))
+	if verifyTargetPathAndSymbol(relFile, lineNo, rootClean, symPart, "linked file absent from repository", ctx) == nil {
+		return nil
+	}
+	return f
+}
+
+func checkBacktickRefsOnLine(
+	relFile string,
+	baseDir string,
+	lineNo int,
+	line string,
+	ctx *repoDriftContext,
+) []InstructionDriftFinding {
 	var out []InstructionDriftFinding
 	for _, m := range inlineBacktickRe.FindAllStringSubmatch(line, -1) {
 		tok := strings.TrimSpace(m[1])
@@ -138,7 +167,14 @@ func checkBacktickRefsOnLine(relFile string, lineNo int, line string, ctx *repoD
 		if !isAnchoredRepoFilePath(clean, ctx.topLevelDirs) {
 			continue
 		}
-		if f := verifyTargetPathAndSymbol(relFile, lineNo, clean, symPart, "referenced path absent from repository", ctx); f != nil {
+		f := verifyTargetPathAndSymbol(relFile, lineNo, clean, symPart, "referenced path absent from repository", ctx)
+		if f != nil && f.Kind == "dead_path" && baseDir != "." && baseDir != "" {
+			docRel := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, clean)))
+			if verifyTargetPathAndSymbol(relFile, lineNo, docRel, symPart, "referenced path absent from repository", ctx) == nil {
+				continue
+			}
+		}
+		if f != nil {
 			out = append(out, *f)
 		}
 	}
@@ -282,9 +318,11 @@ func splitFileAndFragment(raw string) (string, string) {
 }
 
 func resolveDocRelativePath(baseDir, relTarget string) string {
-	clean := strings.TrimPrefix(relTarget, "./")
-	if baseDir == "." || baseDir == "" || !strings.HasPrefix(relTarget, ".") {
-		return filepath.ToSlash(filepath.Clean(clean))
+	if strings.HasPrefix(relTarget, "/") {
+		return filepath.ToSlash(filepath.Clean(strings.TrimPrefix(relTarget, "/")))
+	}
+	if baseDir == "." || baseDir == "" {
+		return filepath.ToSlash(filepath.Clean(strings.TrimPrefix(relTarget, "./")))
 	}
 	return filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, relTarget)))
 }

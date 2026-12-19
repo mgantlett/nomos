@@ -34,6 +34,7 @@ type cloneBlockCandidate struct {
 }
 
 type goShingleCandidate struct {
+	lang               string
 	file, funcName     string
 	startLine, endLine int
 	loc                int
@@ -165,35 +166,33 @@ func formatGoCallTag(call *ast.CallExpr) string {
 
 func detectNearCloneShinglesExcludingExact(files map[string][]byte, exactBuckets map[string][]cloneBlockCandidate) []CloneGroup {
 	var cands []goShingleCandidate
+	langCounts := make(map[string]int)
 	for _, rel := range sortedSourceKeys(files) {
-		if strings.HasSuffix(rel, ExtGo) {
-			cands = append(cands, extractGoShingleCandidates(rel, files[rel])...)
-		}
-	}
-	var groups []CloneGroup
-	for i := 0; i < len(cands); i++ {
-		for j := i + 1; j < len(cands); j++ {
-			if cg, ok := compareGoShinglePair(cands[i], cands[j], exactBuckets); ok {
-				groups = append(groups, cg)
+		extracted := extractFileShingleCandidates(rel, files[rel])
+		for _, c := range extracted {
+			if langCounts[c.lang] >= maxShingleCandsLang {
+				continue
 			}
+			langCounts[c.lang]++
+			cands = append(cands, c)
 		}
 	}
-	sort.Slice(groups, func(i, j int) bool { return groups[i].Hash < groups[j].Hash })
-	return groups
+	return sortAndCompareShingleCandidates(cands, exactBuckets)
 }
 
 func collectNetNewFocusShingleFuncs(focusSources, baseSources map[string][]byte) []goShingleCandidate {
 	var out []goShingleCandidate
 	for _, rel := range sortedSourceKeys(focusSources) {
 		norm := filepath.ToSlash(rel)
-		if !strings.HasSuffix(norm, ExtGo) {
+		curCands := extractFileShingleCandidates(norm, focusSources[rel])
+		if len(curCands) == 0 {
 			continue
 		}
 		baseSet := make(map[string]bool)
-		for _, bc := range extractGoShingleCandidates(norm, baseSources[norm]) {
+		for _, bc := range extractFileShingleCandidates(norm, baseSources[norm]) {
 			baseSet[strings.Join(bc.shingles, "\x00")] = true
 		}
-		for _, cc := range extractGoShingleCandidates(norm, focusSources[rel]) {
+		for _, cc := range curCands {
 			if !baseSet[strings.Join(cc.shingles, "\x00")] {
 				out = append(out, cc)
 			}
@@ -206,6 +205,9 @@ func matchFocusAgainstSiblingShingles(focus, siblings []goShingleCandidate, exac
 	var groups []CloneGroup
 	for _, f := range focus {
 		for _, s := range siblings {
+			if f.lang != s.lang {
+				continue
+			}
 			if f.file != s.file || f.startLine != s.startLine {
 				if cg, ok := compareGoShinglePair(f, s, exactBuckets); ok {
 					groups = append(groups, cg)
@@ -237,7 +239,11 @@ func extractGoShingleCandidates(relPath string, src []byte) []goShingleCandidate
 		if loc := end - start + 1; loc >= minNearCloneLines {
 			stmts := collectGoStmtShapeTokens(fn.Body)
 			if shingles := buildSortedStmtTrigrams(stmts); len(stmts) >= minNearCloneStmtCount && len(shingles) >= minNearCloneShared {
-				out = append(out, goShingleCandidate{file: canon, funcName: fn.Name.Name, startLine: start, endLine: end, loc: loc, exactHash: hashSkeleton("go:" + buildGoASTSkeleton(fn.Body)), shingles: shingles})
+				out = append(out, goShingleCandidate{
+					lang: "go", file: canon, funcName: fn.Name.Name,
+					startLine: start, endLine: end, loc: loc,
+					exactHash: hashSkeleton("go:" + buildGoASTSkeleton(fn.Body)), shingles: shingles,
+				})
 			}
 		}
 	}

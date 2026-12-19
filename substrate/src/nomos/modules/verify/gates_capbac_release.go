@@ -250,6 +250,12 @@ var ignoredCommonLiterals = map[string]bool{
 	"boolean": true, "undefined": true, "function": true,
 	"utf-8": true, "utf8": true, "ascii": true, "latin-1": true, "iso-8859-1": true,
 	"button": true, "submit": true, "reset": true, "default": true, "none": true,
+	"title": true, "reason": true, "label": true, "value": true, "description": true,
+	"content": true, "result": true, "input": true, "output": true, "path": true,
+	"file": true, "code": true, "kind": true, "mode": true, "state": true, "role": true,
+	"user": true, "system": true, "version": true, "format": true, "source": true,
+	"target": true, "action": true, "method": true, "params": true, "options": true,
+	"config": true, "true": true, "false": true, "null": true,
 }
 
 func isIgnoredLiteral(val string) bool {

@@ -11,8 +11,14 @@ import (
 )
 
 var (
-	scriptPathTokRe = regexp.MustCompile(`([A-Za-z0-9_./-]+\.(?:js|mjs|cjs|ts|tsx|svelte|py|rb|go))`)
-	htmlModuleSrcRe = regexp.MustCompile(`(?i)\bsrc\s*=\s*["']([^"']+\.(?:ts|tsx|js|mjs|svelte))["']`)
+	scriptPathTokRe  = regexp.MustCompile(`([A-Za-z0-9_./-]+\.(?:js|mjs|cjs|ts|tsx|svelte|py|rb|go))`)
+	htmlModuleSrcRe  = regexp.MustCompile(`(?i)\bsrc\s*=\s*["']([^"']+\.(?:ts|tsx|js|mjs|svelte))["']`)
+	pluginEntryKeys  = []string{"main", "script", "entry", "module", "renderer", "background"}
+	skippedJSONNames = map[string]bool{
+		"package.json":        true,
+		"package-lock.json":   true,
+		"nomos.baseline.json": true,
+	}
 )
 
 type jsWorkspacePkg struct {
@@ -38,8 +44,53 @@ func discoverManifestEntrypoints(absRoot string, fileSet map[string]bool) map[st
 	for _, dir := range collectUniqueAncestorDirs(fileSet) {
 		collectPackageJSONEntrypoints(absRoot, dir, fileSet, roots)
 		collectViteAndHTMLEntrypoints(absRoot, dir, fileSet, roots)
+		collectPluginJSONEntrypoints(absRoot, dir, fileSet, roots)
 	}
 	return roots
+}
+
+func collectPluginJSONEntrypoints(absRoot, relDir string, fileSet, roots map[string]bool) {
+	dirPath := filepath.Join(absRoot, filepath.FromSlash(relDir))
+	entries, err := os.ReadDir(dirPath)
+	if err != nil {
+		return
+	}
+	for _, ent := range entries {
+		if isSkippedPluginJSONEntry(ent) {
+			continue
+		}
+		raw, rErr := os.ReadFile(filepath.Join(dirPath, ent.Name()))
+		if rErr != nil || len(raw) > 64*1024 {
+			continue
+		}
+		resolvePluginJSONEntryFields(relDir, raw, fileSet, roots)
+	}
+}
+
+func isSkippedPluginJSONEntry(ent os.DirEntry) bool {
+	if ent.IsDir() {
+		return true
+	}
+	lo := strings.ToLower(ent.Name())
+	if !strings.HasSuffix(lo, ".json") || skippedJSONNames[lo] {
+		return true
+	}
+	return strings.HasPrefix(lo, ".") ||
+		strings.HasPrefix(lo, "tsconfig") ||
+		strings.HasPrefix(lo, "jsconfig")
+}
+
+func resolvePluginJSONEntryFields(relDir string, raw []byte, fileSet, roots map[string]bool) {
+	var parsed map[string]any
+	if json.Unmarshal(raw, &parsed) != nil {
+		return
+	}
+	for _, key := range pluginEntryKeys {
+		val, ok := parsed[key].(string)
+		if ok && scriptPathTokRe.MatchString(val) {
+			resolveManifestCandidate(relDir, val, fileSet, roots)
+		}
+	}
 }
 
 func collectViteAndHTMLEntrypoints(absRoot, relDir string, fileSet, roots map[string]bool) {

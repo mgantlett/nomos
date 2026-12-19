@@ -277,6 +277,9 @@ func IsTestFileName(name string) bool {
 		(strings.HasSuffix(lower, ".py") || strings.HasSuffix(lower, ".rb")) {
 		return true
 	}
+	if IsJSFamilyExt(lower) && (strings.HasPrefix(lower, "test-") || strings.HasPrefix(lower, "test_")) {
+		return true
+	}
 	for _, suf := range testFileSuffixes {
 		if strings.HasSuffix(lower, suf) {
 			return true
