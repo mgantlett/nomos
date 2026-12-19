@@ -296,18 +296,8 @@ func checkCodeSpanScriptCommands(
 	return out
 }
 
-func isMissingNpmScript(script string, ctx *repoDriftContext) bool {
-	if !ctx.hasPkgJSON || script == "" || builtInNpmCmds[script] {
-		return false
-	}
-	return !ctx.npmScripts[script] && !isPlaceholderScriptName(script)
-}
-
-func isMissingMakeTarget(target string, ctx *repoDriftContext) bool {
-	if !ctx.hasMakefile || target == "" || makeFlagTokens[target] {
-		return false
-	}
-	return !ctx.makeTargets[target] && !isPlaceholderScriptName(target)
+func isMissingScriptOrTarget(tok string, exists bool, hasManifest bool, skipSet map[string]bool) bool {
+	return hasManifest && tok != "" && !skipSet[tok] && !exists && !isPlaceholderScriptName(tok)
 }
 
 func checkArgvPkgOrMake(
@@ -317,19 +307,25 @@ func checkArgvPkgOrMake(
 	ctx *repoDriftContext,
 ) *InstructionDriftFinding {
 	if toks[0] == "make" {
-		if t := extractMakeTargetArg(toks[1:]); isMissingMakeTarget(t, ctx) {
+		if t := extractMakeTargetArg(toks[1:]); isMissingScriptOrTarget(t, ctx.makeTargets[t], ctx.hasMakefile, makeFlagTokens) {
 			return &InstructionDriftFinding{
-				File: relFile, Line: lineNo, Kind: "dead_script",
-				Target: "make " + t, Detail: "target missing from Makefile",
+				File:   relFile,
+				Line:   lineNo,
+				Kind:   "dead_script",
+				Target: "make " + t,
+				Detail: "target missing from Makefile",
 			}
 		}
 		return nil
 	}
 	if toks[0] == "npm" || toks[0] == "pnpm" || toks[0] == "yarn" || toks[0] == "bun" {
-		if s := extractPkgRunScriptArg(toks[1:]); isMissingNpmScript(s, ctx) {
+		if s := extractPkgRunScriptArg(toks[1:]); isMissingScriptOrTarget(s, ctx.npmScripts[s], ctx.hasPkgJSON, builtInNpmCmds) {
 			return &InstructionDriftFinding{
-				File: relFile, Line: lineNo, Kind: "dead_script",
-				Target: "npm run " + s, Detail: "script missing from package.json",
+				File:   relFile,
+				Line:   lineNo,
+				Kind:   "dead_script",
+				Target: "npm run " + s,
+				Detail: "script missing from package.json",
 			}
 		}
 	}
