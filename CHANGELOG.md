@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [v4.50.4] - 2026-12-20
+
+> Stage Option A and holiday X-Ray/CapBAC hardening onto release/v4.50.x; Exempt explicit ZWSP constants, strip maps; Stage ASC-UNI-01 Option 1 and interproc latency fix on v4.50.x; Widen polyast benchmark `ns_op` ceiling for 4-vCPU CI runners (Apache 2.0)
+
+### Agent Upgrade & New Surfaces
+- **Upgrade**: `nomos update --check --json` (inspect `upgrade_command`, upgrade binary, then run `nomos update --sync-workspace`).
+- **Zero-Install Scan**: `npx @mgantlett/nomos@4.50.4 xray . --json` or `uvx nomos-cli xray . --json`.
+- **Active Surfaces**: `capbac`, `nomos verify`.
+
+### Verification & Quality Gates (`capbac`, `nomos verify`)
+- **Stage Option A and holiday X-Ray/CapBAC hardening onto release/v4.50.x (`INT-2800`, `SUB-4856`)**: 58/58 gates pass on release/v4.50.x.
+- **Exempt explicit ZWSP constants, strip maps (`SUB-4835`)**: Calibrate ASC-UNI-01 sanitizer literals in application source files.
+- **Stage ASC-UNI-01 Option 1 and interproc latency fix on v4.50.x (`SUB-4858`)**.
+- **Widen polyast benchmark `ns_op` ceiling for 4-vCPU CI runners (`SUB-4833`)**.
+
+---
+
 ## [v4.50.3] - 2026-12-19
 
 > Unify file roles, markdown; Calibrate nested skill links, worker URLs, polyglot test paths, magic keys, and 12-lang shingle clones; Calibrate npm token regex, test and comment path leaks, abstract stubs, polyglot library roots, and auxiliary debt; Separate repo-local agent hooks from hostile supply-chain alerts and exempt ZWSP normalizers (Apache 2.0)

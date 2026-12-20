@@ -147,7 +147,7 @@ Enforce zero-trust PR mutation proofs in GitHub Actions ([GitHub Marketplace](ht
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }
-- uses: mgantlett/nomos@v4.50.3
+- uses: mgantlett/nomos@v4.50.4
   with: { base-ref: origin/main, mutate-diff: 'true' }
 ```
 
