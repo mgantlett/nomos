@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/cli/hookcmd/shellguard"
@@ -154,9 +155,12 @@ func isAttestedCrossRepoGitPush(callerRoot, cmdLine string) bool {
 	return nErr == nil && strings.TrimSpace(string(noteOut)) != ""
 }
 
+var winDrivePathArgRe = regexp.MustCompile(`"[A-Za-z]:\\[^"\r\n]*"|[A-Za-z]:\\[^\s"']*`)
+
 func extractGitDashCTarget(cmdLine string) string {
-	words := capbac.TokenizeQuotedShellWords(cmdLine)
-	if len(words) < 4 || strings.ToLower(filepath.Base(words[0])) != "git" {
+	normCmd := winDrivePathArgRe.ReplaceAllStringFunc(cmdLine, func(m string) string { return strings.ReplaceAll(m, `\`, `/`) })
+	words := capbac.TokenizeQuotedShellWords(normCmd)
+	if len(words) < 4 || strings.TrimSuffix(strings.ToLower(filepath.Base(words[0])), ".exe") != "git" {
 		return ""
 	}
 	for i := 1; i+1 < len(words) && strings.HasPrefix(words[i], "-"); i++ {
