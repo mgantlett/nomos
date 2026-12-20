@@ -7,7 +7,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ---
 
 ## [v4.50.4] - 2026-12-20
-
 > Stage Option A and holiday X-Ray/CapBAC hardening onto release/v4.50.x; Exempt explicit ZWSP constants, strip maps; Stage ASC-UNI-01 Option 1 and interproc latency fix on v4.50.x; Widen polyast benchmark `ns_op` ceiling for 4-vCPU CI runners (Apache 2.0)
 
 ### Agent Upgrade & New Surfaces
@@ -20,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Exempt explicit ZWSP constants, strip maps (`SUB-4835`)**: Calibrate ASC-UNI-01 sanitizer literals in application source files.
 - **Stage ASC-UNI-01 Option 1 and interproc latency fix on v4.50.x (`SUB-4858`)**.
 - **Widen polyast benchmark `ns_op` ceiling for 4-vCPU CI runners (`SUB-4833`)**.
+
+### Release & Packaging
+- **Preserve Windows drive backslashes in attested cross-repo git -C target (`SUB-4860`)**: Preserve Windows drive backslashes in cross-repo git -C push target.
 
 ---
 
