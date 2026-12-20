@@ -36,6 +36,37 @@ func StripRustNonProdSpans(data []byte) []byte {
 	return out
 }
 
+// CountRustCfgTestLines returns the number of lines spanned by inline #[cfg(test)] items in Rust source.
+func CountRustCfgTestLines(data []byte) int {
+	lines := 0
+	for i := 0; i < len(data); {
+		if skip := matchRustComment(data, i); skip > 0 {
+			i += skip
+			continue
+		}
+		if skip := matchRustStringOrRaw(data, i); skip > 0 {
+			i += skip
+			continue
+		}
+		if skip := matchRustCfgTestItem(data, i); skip > 0 {
+			span := data[i : i+skip]
+			n := bytes.Count(span, []byte{'\n'})
+			if len(span) > 0 && span[len(span)-1] != '\n' {
+				n++
+			}
+			lines += n
+			i += skip
+			continue
+		}
+		if skip := matchRustQuoteMacro(data, i); skip > 0 {
+			i += skip
+			continue
+		}
+		i++
+	}
+	return lines
+}
+
 func blankPreserveNewlines(out []byte, start, end int) {
 	if end > len(out) {
 		end = len(out)

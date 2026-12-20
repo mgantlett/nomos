@@ -12,7 +12,6 @@ import (
 	"github.com/mgantlett/nomos/substrate/cli/inspectcmd"
 	"github.com/mgantlett/nomos/substrate/cli/taskcmd"
 	"github.com/mgantlett/nomos/substrate/cli/tui"
-	"github.com/mgantlett/nomos/substrate/src/nomos/core/capbac"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/types"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/task"
@@ -255,24 +254,6 @@ func executeStandaloneMutateDiff(out io.Writer, targetDir, baseRef string) error
 		return types.NewNomosError(types.ErrCodeInvariant, "diff micro-mutation oracle detected %d surviving mutant(s)", mutRep.MutantsSurvived)
 	}
 	return nil
-}
-
-func sanitizeVerifiedWorkspaceFlowTaints(repoRoot, targetDir string) {
-	seen := make(map[string]bool)
-	cwd, err := os.Getwd()
-	if err != nil {
-		cwd = ""
-	}
-	for _, raw := range []string{repoRoot, targetDir, cwd} {
-		clean := filepath.Clean(strings.TrimSpace(raw))
-		if raw == "" || seen[clean] {
-			continue
-		}
-		seen[clean] = true
-		if sErr := capbac.SanitizeWorkspaceExternalTaints(clean); sErr != nil {
-			// best-effort taint clear per scope root
-		}
-	}
 }
 
 func normalizeVerifyTargetScope(targetDir string, baseline bool) (string, string, string, bool) {

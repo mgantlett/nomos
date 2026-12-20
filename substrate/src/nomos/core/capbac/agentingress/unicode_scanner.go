@@ -148,13 +148,15 @@ func isSanitizerControlRune(r rune) bool {
 }
 
 func isSuspiciousZeroWidthRune(norm string, r, prev, next rune, data []byte, afterNext, offset int) bool {
-	if isRegexSanitizerCharClassRune(norm, r, data, offset) {
+	if isRegexSanitizerCharClassRune(norm, r, data, offset) || isBenignApplicationZeroWidthContext(norm, r, prev, data, offset) {
 		return false
 	}
 	switch r {
 	case 0x200B:
 		return isFlaggedZWSP(norm, prev, next, data, afterNext, offset)
-	case 0x200E, 0x200F, 0x2060:
+	case 0x200E, 0x200F:
+		return isSuspiciousDirectionalMark(norm, prev, next)
+	case 0x2060:
 		return true
 	case 0x200C:
 		return !isValidScriptJoinerPair(prev, next)
@@ -165,6 +167,11 @@ func isSuspiciousZeroWidthRune(norm string, r, prev, next rune, data []byte, aft
 	default:
 		return false
 	}
+}
+
+func isSuspiciousDirectionalMark(norm string, prev, next rune) bool {
+	return IsAgentControlPlaneRelPath(norm) || IsInstructionOrRuleRelPath(norm) ||
+		(!isNonLatinNaturalScriptRune(prev) && !isNonLatinNaturalScriptRune(next))
 }
 
 func isFlaggedZWSP(norm string, prev, next rune, data []byte, afterNext, offset int) bool {
@@ -221,13 +228,60 @@ func isRegexSanitizerCharClassRune(norm string, r rune, data []byte, offset int)
 	return isInsideSanitizerRegexClass(string(data[lineStart:lineEnd]), offset-lineStart)
 }
 
-func isInsideSanitizerRegexClass(line string, col int) bool {
-	openIdx := strings.LastIndex(line[:col], "/[")
-	closeRel := strings.Index(line[col:], "]/")
-	if openIdx < 0 || closeRel < 0 {
+func isBenignApplicationZeroWidthContext(norm string, r, prev rune, data []byte, offset int) bool {
+	if !isApplicationSourceSanitizerScope(norm) {
 		return false
 	}
-	classBody := line[openIdx+2 : col+closeRel]
+	if r == 0xFEFF && prev == '\n' {
+		return true
+	}
+	return isSourceCommentLineOffset(norm, data, offset)
+}
+
+func isSourceCommentLineOffset(norm string, data []byte, offset int) bool {
+	lineStart := strings.LastIndexByte(string(data[:offset]), '\n') + 1
+	prefix := string(data[lineStart:offset])
+	trimmed := strings.TrimLeft(prefix, " \t")
+	if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/*") || strings.HasPrefix(trimmed, "*") {
+		return true
+	}
+	lang := workspace.LanguageByExt(norm)
+	if (lang == "python" || lang == "ruby") && strings.HasPrefix(trimmed, "#") {
+		return true
+	}
+	return hasUnquotedSlashSlashComment(prefix)
+}
+
+func hasUnquotedSlashSlashComment(prefix string) bool {
+	var quote byte
+	escaped := false
+	for i := 0; i+1 < len(prefix); i++ {
+		ch := prefix[i]
+		if quote != 0 {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+			} else if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '"' || ch == '\'' || ch == '`' {
+			quote = ch
+			continue
+		}
+		if ch == '/' && prefix[i+1] == '/' {
+			return true
+		}
+	}
+	return false
+}
+
+func isInsideSanitizerRegexClass(line string, col int) bool {
+	classBody := extractSanitizerRegexClassBody(line, col)
 	if len(classBody) == 0 {
 		return false
 	}
@@ -239,12 +293,39 @@ func isInsideSanitizerRegexClass(line string, col int) bool {
 	return true
 }
 
+func extractSanitizerRegexClassBody(line string, col int) string {
+	if openIdx := strings.LastIndex(line[:col], "/["); openIdx >= 0 {
+		if closeRel := strings.Index(line[col:], "]/"); closeRel >= 0 {
+			return line[openIdx+2 : col+closeRel]
+		}
+	}
+	prefix := line[:col]
+	if !containsAnySubstr(prefix, "r'[", `r"[`, "`[", "re.", "RegExp", "regexp") {
+		return ""
+	}
+	openBr := strings.LastIndexByte(prefix, '[')
+	closeRel := strings.IndexByte(line[col:], ']')
+	if openBr < 0 || closeRel < 0 {
+		return ""
+	}
+	return line[openBr+1 : col+closeRel]
+}
+
+func containsAnySubstr(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
 func isAllowedRegexSanitizerClassRune(ch rune) bool {
-	if unicode.Is(unicode.Cf, ch) || unicode.Is(unicode.Cc, ch) {
+	if unicode.Is(unicode.Cf, ch) || unicode.Is(unicode.Cc, ch) || unicode.Is(unicode.Zs, ch) {
 		return true
 	}
 	switch ch {
-	case '\\', '-', '^', 'u', 'x', 'p', 'P', '{', '}':
+	case '\\', '-', '^', 'u', 'U', 'x', 'p', 'P', 't', 'n', 'r', 'f', 'v', 's', 'S', '{', '}':
 		return true
 	default:
 		return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')

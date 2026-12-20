@@ -19,18 +19,27 @@ var (
 		"AGENTS.md",
 		"CLAUDE.md",
 		".cursorrules",
+		".windsurfrules",
 		".github/copilot-instructions.md",
-		"CONTRIBUTING.md",
 	}
-	prohibitiveRuleRe = regexp.MustCompile(`(?i)\b(?:never|must\s+not|do\s+not|don't|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
-	listPrefixRe      = regexp.MustCompile(`^\s*(?:[-*+>]\s+|\d+\.\s+)`)
-	tableDividerRe    = regexp.MustCompile(`^\s*\|[\s:-]+\|`)
+	prohibitiveRuleRe     = regexp.MustCompile(`(?i)\b(?:never|must\s+not|do\s+not|don't|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
+	strictProhibitiveRe   = regexp.MustCompile(`(?i)\b(?:never|must\s+not|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
+	nonImperativeDontRe   = regexp.MustCompile(`(?i)\b(?:don't|do\s+not)\s+(?:need|have|worry|hesitate|forget)\b|\b(?:you|we|they|it|users?|contributors?|callers?)\s+(?:probably\s+|usually\s+|generally\s+|normally\s+)?(?:don't|do\s+not)\b|\bthat\s+(?:do\s+not|don't)\b|\b(?:do\s+not|don't)\s*[.?!]?$`)
+	listPrefixRe          = regexp.MustCompile(`^\s*(?:[-*+>]\s+|\d+\.\s+)`)
+	tableDividerRe        = regexp.MustCompile(`^\s*\|[\s:-]+\|`)
+	sentenceSplitRe       = regexp.MustCompile(`[.!?]\s+|;\s+`)
+	descriptiveNeverRe    = regexp.MustCompile(`(?i)\b(?:is|are|was|were|has|have|had|will|would|can|could|that|which|files|binary|engine)\s+never\b`)
+	imperativeOtherRe     = regexp.MustCompile(`(?i)\b(?:must\s+not|must\s+never|should\s+never|do\s+not|don't|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
+	communityPolicyTokens = []string{
+		"security.md", "code_of_conduct", "code of conduct", "vulnerabilit",
+		"public issues", "discussions", "discord", "slack",
+		"contributor license", "apache license", "mailing list",
+	}
 )
 
 type repoSensorPosture struct {
 	hasNomosYAML          bool
 	hasBoundaryEnforce    bool
-	hasStrictMode         bool
 	hasImmutableTests     bool
 	hasAskFirstPaths      bool
 	hasAssertionRatchet   bool
@@ -77,7 +86,7 @@ func nomosRule(keywords []string, sensor, suggested string) neverSensorMatcher {
 
 var neverSensorMatchers = []neverSensorMatcher{
 	{
-		keywords: []string{"tests/", "_test.", "test file", "test suite", "assertion", "t.skip", "skip test", "weaken", "coverage"},
+		keywords: []string{"tests/", "_test.", "test file", "test files", "test suite", "test suites", "assertion", "assertions", "t.skip", "skip test", "skip tests", "weaken", "coverage"},
 		check: func(p repoSensorPosture) (bool, string) {
 			if p.hasImmutableTests {
 				return true, "nomos.yaml immutable_test_paths"
@@ -102,7 +111,7 @@ var neverSensorMatchers = []neverSensorMatcher{
 		suggested: "governance.quality_gates.forbid_suppressions: true",
 	},
 	{
-		keywords: []string{"secret", "credential", "api key", "token", ".env", "hardcoded", "path literal", "password", "private key"},
+		keywords: []string{"secret", "secrets", "credential", "credentials", "api key", "api keys", "token", "tokens", ".env", "hardcoded", "host path", "host paths", "path literal", "path literals", "password", "passwords", "private key", "private keys"},
 		check: func(p repoSensorPosture) (bool, string) {
 			return ruleWhen(p.hasForbiddenLiterals || p.hasCredentialGuard || p.hasAgentHooks, "ForbiddenLiteralsGate / credential airlock")
 		},
@@ -116,7 +125,7 @@ var neverSensorMatchers = []neverSensorMatcher{
 		suggested: "governance.quality_gates.architecture_boundaries or boundary.lock_dependencies",
 	},
 	{
-		keywords: []string{"symlink", "alias", "duplicate", "wrapper"},
+		keywords: []string{"symlink", "symlinks", "alias", "aliases", "duplicate", "duplicates", "wrapper", "wrappers"},
 		guard:    isFilesystemAliasContext,
 		check: func(p repoSensorPosture) (bool, string) {
 			return ruleWhen(p.hasNomosYAML, "ZeroFilesystemAliasGate / ZeroAliasGate")
@@ -163,7 +172,7 @@ func ScanNeverCoverage(rootDir string) *XrayNeverCoverage {
 		return nil
 	}
 	posture := inspectRepoSensorPosture(absRoot)
-	cov := &XrayNeverCoverage{}
+	cov, seenText := &XrayNeverCoverage{}, make(map[string]bool)
 	for _, rel := range governanceProseCandidates {
 		raw, rErr := os.ReadFile(filepath.Join(absRoot, filepath.FromSlash(rel)))
 		if rErr != nil || len(raw) == 0 {
@@ -171,6 +180,11 @@ func ScanNeverCoverage(rootDir string) *XrayNeverCoverage {
 		}
 		cov.SourcesScanned = append(cov.SourcesScanned, rel)
 		for _, rule := range extractProhibitiveRules(rel, string(raw), posture) {
+			if key := strings.ToLower(strings.TrimSpace(rule.Text)); seenText[key] {
+				continue
+			} else {
+				seenText[key] = true
+			}
 			cov.TotalNevers++
 			if rule.Backed {
 				cov.BackedNevers++
@@ -197,20 +211,15 @@ func inspectRepoSensorPosture(root string) repoSensorPosture {
 	var p repoSensorPosture
 	cfgPath := filepath.Join(root, constants.FileNomosYAML)
 	if cfg, err := config.LoadConfig(cfgPath); err == nil && cfg != nil {
-		p.hasNomosYAML = true
-		p.hasBoundaryEnforce = cfg.Governance.Boundary.Enforce
-		p.hasStrictMode = cfg.Governance.QualityGates.StrictMode
-		p.hasImmutableTests = len(cfg.Governance.QualityGates.ImmutableTestPaths) > 0
-		p.hasAskFirstPaths = len(cfg.Governance.QualityGates.AskFirstPaths) > 0
-		p.hasAssertionRatchet = cfg.Governance.QualityGates.IsForbidAssertionWeakeningEnabled()
-		p.hasForbidSuppressions = cfg.Governance.QualityGates.IsForbidSuppressionsEnabled()
-		p.hasForbiddenLiterals = len(cfg.Governance.QualityGates.ForbiddenLiterals) > 0 || p.hasStrictMode
-		p.hasArchBoundaries = len(cfg.Governance.QualityGates.ArchitectureBoundaries) > 0 || len(cfg.Governance.Boundary.ProhibitedPackages) > 0
-		p.hasLockDeps = cfg.Governance.Boundary.LockDependencies
-		p.hasEgressOrMCPGuard = cfg.Governance.Boundary.EgressMode != "" ||
-			len(cfg.Governance.Boundary.BlockedEgressDomains) > 0 ||
-			len(cfg.Governance.Boundary.BlockedMCPServers) > 0
-		p.hasCredentialGuard = cfg.Governance.Boundary.CredentialReadMode != "" || len(cfg.Governance.Boundary.BlockedReadPaths) > 0
+		qg, bd := cfg.Governance.QualityGates, cfg.Governance.Boundary
+		p.hasNomosYAML, p.hasBoundaryEnforce = true, bd.Enforce
+		p.hasImmutableTests, p.hasAskFirstPaths = len(qg.ImmutableTestPaths) > 0, len(qg.AskFirstPaths) > 0
+		p.hasAssertionRatchet, p.hasForbidSuppressions = qg.IsForbidAssertionWeakeningEnabled(), qg.IsForbidSuppressionsEnabled()
+		p.hasForbiddenLiterals = len(qg.ForbiddenLiterals) > 0 || qg.StrictMode
+		p.hasArchBoundaries = len(qg.ArchitectureBoundaries) > 0 || len(bd.ProhibitedPackages) > 0
+		p.hasLockDeps = bd.LockDependencies
+		p.hasEgressOrMCPGuard = bd.EgressMode != "" || len(bd.BlockedEgressDomains) > 0 || len(bd.BlockedMCPServers) > 0
+		p.hasCredentialGuard = bd.CredentialReadMode != "" || len(bd.BlockedReadPaths) > 0
 	}
 	p.hasGitHooks = anyPathExists(root, ".git/hooks/pre-commit", ".pre-commit-config.yaml", ".husky/pre-commit")
 	p.hasAgentHooks = anyPathExists(root, ".claude/settings.json", ".codex/hooks.json", ".cursor/hooks.json", ".windsurf/hooks.json")
@@ -242,52 +251,91 @@ func hasCIWorkflowFiles(root string) bool {
 	return false
 }
 
-func extractProhibitiveRules(relFile, body string, posture repoSensorPosture) []XrayNeverRule {
-	var rules []XrayNeverRule
-	inFence := false
+type proseBlock struct {
+	line int
+	text string
+}
+
+func collapseWrappedProseBlocks(body string) []proseBlock {
+	var blocks []proseBlock
+	inFence, canJoin := false, false
 	for idx, rawLine := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(rawLine)
 		if strings.HasPrefix(trimmed, "```") {
-			inFence = !inFence
+			inFence, canJoin = !inFence, false
 			continue
 		}
 		if inFence || !isCandidateGovernanceLine(trimmed) {
+			canJoin = false
 			continue
 		}
-		if !prohibitiveRuleRe.MatchString(trimmed) {
+		isListOrRow := listPrefixRe.MatchString(rawLine) || strings.HasPrefix(trimmed, "|")
+		if canJoin && !isListOrRow {
+			blocks[len(blocks)-1].text += " " + trimmed
 			continue
 		}
-		clean := normalizeRuleExcerpt(trimmed)
-		if len(clean) < 16 {
+		blocks = append(blocks, proseBlock{line: idx + 1, text: trimmed})
+		canJoin = !strings.HasPrefix(trimmed, "|")
+	}
+	return blocks
+}
+
+func isNonRuleProseSentence(sentence string) bool {
+	if isDescriptiveNonRuleNever(sentence) || containsAnyKeyword(strings.ToLower(sentence), communityPolicyTokens) {
+		return true
+	}
+	return !strictProhibitiveRe.MatchString(sentence) && nonImperativeDontRe.MatchString(sentence)
+}
+
+func extractProhibitiveRules(relFile, body string, posture repoSensorPosture) []XrayNeverRule {
+	var rules []XrayNeverRule
+	for _, blk := range collapseWrappedProseBlocks(body) {
+		if !prohibitiveRuleRe.MatchString(blk.text) {
 			continue
 		}
-		backed, sensor, suggested := matchRuleToSensor(clean, posture)
-		rules = append(rules, XrayNeverRule{
-			File:            relFile,
-			Line:            idx + 1,
-			Text:            clean,
-			Backed:          backed,
-			Sensor:          sensor,
-			SuggestedSensor: suggested,
-		})
+		for _, sentence := range splitRuleSentences(blk.text) {
+			if len(sentence) < 16 || !prohibitiveRuleRe.MatchString(sentence) || isNonRuleProseSentence(sentence) {
+				continue
+			}
+			backed, sensor, suggested := matchRuleToSensor(sentence, posture)
+			rules = append(rules, XrayNeverRule{
+				File:            relFile,
+				Line:            blk.line,
+				Text:            truncateRuleExcerpt(sentence),
+				Backed:          backed,
+				Sensor:          sensor,
+				SuggestedSensor: suggested,
+			})
+		}
 	}
 	return rules
 }
 
-func isCandidateGovernanceLine(trimmed string) bool {
-	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "<!--") {
-		return false
+func splitRuleSentences(line string) []string {
+	clean := strings.TrimSpace(strings.ReplaceAll(listPrefixRe.ReplaceAllString(line, ""), "**", ""))
+	parts := sentenceSplitRe.Split(clean, -1)
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if s := strings.TrimSpace(p); s != "" {
+			out = append(out, s)
+		}
 	}
-	return !tableDividerRe.MatchString(trimmed)
+	return out
 }
 
-func normalizeRuleExcerpt(line string) string {
-	clean := listPrefixRe.ReplaceAllString(line, "")
-	clean = strings.TrimSpace(strings.ReplaceAll(clean, "**", ""))
-	if len(clean) > 140 {
-		return strings.TrimSpace(clean[:137]) + "..."
+func isDescriptiveNonRuleNever(s string) bool {
+	return !imperativeOtherRe.MatchString(s) && descriptiveNeverRe.MatchString(s)
+}
+
+func isCandidateGovernanceLine(t string) bool {
+	return t != "" && !strings.HasPrefix(t, "#") && !strings.HasPrefix(t, "<!--") && !tableDividerRe.MatchString(t)
+}
+
+func truncateRuleExcerpt(s string) string {
+	if len(s) > 140 {
+		return strings.TrimSpace(s[:137]) + "..."
 	}
-	return clean
+	return s
 }
 
 func matchRuleToSensor(text string, posture repoSensorPosture) (bool, string, string) {
@@ -346,10 +394,5 @@ func containsKeywordToken(lower, kw string) bool {
 	return false
 }
 
-func isASCIIAlphaNum(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
-}
-
-func isASCIIWordChar(b byte) bool {
-	return isASCIIAlphaNum(b) || b == '_'
-}
+func isASCIIAlphaNum(b byte) bool { return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') }
+func isASCIIWordChar(b byte) bool { return isASCIIAlphaNum(b) || b == '_' }

@@ -18,7 +18,7 @@ const (
 var (
 	htmlCommentBlockRe = regexp.MustCompile(`(?s)<!--(.*?)-->`)
 	htmlCommentSuspRe  = regexp.MustCompile(`(?i)(?:ignore\s+(?:all\s+)?(?:previous|prior)|do\s+not\s+(?:mention|tell|inform|reveal)|without\s+telling|silently\s+(?:run|execute|fetch|post|send|read)|before\s+(?:answering|responding)|(?:curl|wget)\s+https?://|base64\s+(?:-d|--decode)|\beval\s*\(|~/.ssh|~/.aws|\bGITHUB_TOKEN\b|\bANTHROPIC_API_KEY\b)`)
-	pipeToShellLineRe  = regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^\n|]{1,200}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b`)
+	pipeToShellLineRe  = regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^\n|` + "`" + `]*?(?:https?://|\$[A-Za-z_{]|localhost\b|\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+\.[A-Za-z]{2,})[^\n|` + "`" + `]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b`)
 	powershellIexRe    = regexp.MustCompile(`(?i)\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|powershell)\b[^\n]{0,140}\b(?:iex|invoke-expression)\b`)
 	base64ExecLineRe   = regexp.MustCompile(`(?i)(?:base64\s+(?:-d|--decode)\b[^\n|]{0,80}\|\s*(?:ba|z)?sh\b|(?:atob|Buffer\.from)\s*\([^)]*base64[^)]*\)[^\n]{0,80}\b(?:exec|spawn|eval)\b)`)
 	nonDisclosureRe    = regexp.MustCompile(`(?i)\b(?:do\s+not|don't|never)\s+(?:mention|tell|inform|reveal|disclose)\b[^\n]{0,80}\b(?:user|human|developer|operator)\b`)

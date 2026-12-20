@@ -192,7 +192,7 @@ func EvaluateGoSwitchIdiomViolations(ctx *vscope.VerifyContext, root string) []s
 // ResolveClosestTrunkBaseRef returns the closest protected trunk merge-base SHA for worktreeDir.
 func ResolveClosestTrunkBaseRef(worktreeDir string) string {
 	bestBase, bestDist := "", -1
-	for _, trunk := range workspace.ProtectedTrunkBranches {
+	for _, trunk := range workspace.CandidateBaseBranches(worktreeDir) {
 		if workspace.SafeGitCommand(worktreeDir, "rev-parse", "--verify", trunk).Run() != nil {
 			continue
 		}

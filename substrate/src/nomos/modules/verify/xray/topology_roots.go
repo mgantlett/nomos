@@ -11,6 +11,7 @@ import (
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/impact"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 )
 
 var (
@@ -73,7 +74,7 @@ func buildTopologyIndexes(in topologyBuildInput) ([]string, *topologyIndexMaps) 
 		stemIndex:    stemIndex,
 		goPkgDirs:    indexGoModulePackages(in.absRoot, dirToFiles),
 		goAnchor:     selectGoPackageAnchors(dirToFiles, in.hotspotsByFile),
-		cargoCrates:  indexCargoWorkspaceCrates(in.absRoot, files),
+		cargoCrates:  physast.IndexCargoWorkspaceCrates(in.absRoot, files),
 		jsWorkspaces: indexJSWorkspacePackages(in.absRoot, fileSet),
 		poly:         buildPolyglotTopologyIndex(in, files),
 	}

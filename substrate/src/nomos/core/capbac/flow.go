@@ -37,8 +37,8 @@ const (
 const maxActiveTaintEdges = 32
 
 var (
-	remoteShellPipeRe    = regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^;\n]*\|\s*(?:sudo\s+)?(?:ba)?sh\b`)
 	remoteHTTPFetchRe    = regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^\n]*https?://([^\s/'"]+)`)
+	heredocStartRe       = regexp.MustCompile(`<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?`)
 	curlExfilFlagRe      = regexp.MustCompile(`(?i)\bcurl\b[^\n]*(?:\s-(?:d|F|T)\b|--(?:data|data-raw|data-binary|data-urlencode|form|json|upload-file)\b|-X\s*(?:POST|PUT|PATCH)\b)`)
 	wgetExfilFlagRe      = regexp.MustCompile(`(?i)\bwget\b[^\n]*--post-(?:data|file)\b`)
 	inlineNetPostExfilRe = regexp.MustCompile(`(?i)(?:requests\.(?:post|put|patch)\(|urlopen\([^\n]*\bdata\s*=|Request\([^\n]*method\s*=\s*['"](?:POST|PUT|PATCH)['"]|fetch\([^\n]*method\s*[:=]\s*['"](?:POST|PUT|PATCH)['"])`)
@@ -147,7 +147,7 @@ func (g *CapabilityFlowGraph) ClearTaint(label TaintLabel) {
 // @intent nomos_hermetic_worktree_spec.md #CapabilityFlowGraph
 func (g *CapabilityFlowGraph) EvaluateToolFlow(inv ToolFlowInvocation) FlowDecision {
 	cmd := strings.TrimSpace(inv.CommandLine)
-	if cmd != "" && remoteShellPipeRe.MatchString(cmd) {
+	if cmd != "" && hasUnquotedRemoteShellPipe(cmd) {
 		return FlowDecision{
 			Allowed: false,
 			Role:    FlowRoleSinkShellEval,
@@ -239,6 +239,66 @@ func isStandaloneVerifySanitizer(cmd string) bool {
 		}
 	}
 	return true
+}
+
+func hasUnquotedRemoteShellPipe(cmd string) bool {
+	stripped := stripHeredocBodies(cmd)
+	var qs shellQuoteState
+	var seg strings.Builder
+	prevRemoteFetch := false
+	checkSeg := func(isPipe bool) bool {
+		words := stripShellCommandWrappers(TokenizeQuotedShellWords(seg.String()))
+		seg.Reset()
+		if len(words) == 0 {
+			prevRemoteFetch = false
+			return false
+		}
+		exe := normalizeExecName(words[0])
+		hit := prevRemoteFetch && isShellInterpreterExe(exe)
+		prevRemoteFetch = isPipe && (exe == "curl" || exe == "wget")
+		return hit
+	}
+	for i := 0; i < len(stripped); i++ {
+		ch := stripped[i]
+		toggled, wasEsc := qs.step(ch)
+		if !wasEsc && !toggled && !qs.inSingle && !qs.inDouble {
+			if adv, split := unquotedSeparatorStep(stripped, i); split {
+				if checkSeg(ch == '|' && adv == 0) {
+					return true
+				}
+				i += adv
+				continue
+			}
+		}
+		seg.WriteByte(ch)
+	}
+	return checkSeg(false)
+}
+
+func isShellInterpreterExe(exe string) bool {
+	return exe == "sh" || exe == "bash" || exe == "zsh" || exe == "dash" || exe == "ksh"
+}
+
+func stripHeredocBodies(cmd string) string {
+	if !strings.Contains(cmd, "<<") {
+		return cmd
+	}
+	lines := strings.Split(cmd, "\n")
+	var out []string
+	endMarker := ""
+	for _, line := range lines {
+		if endMarker != "" {
+			if strings.TrimSpace(line) == endMarker {
+				endMarker = ""
+			}
+			continue
+		}
+		out = append(out, line)
+		if m := heredocStartRe.FindStringSubmatch(line); len(m) > 1 {
+			endMarker = m[1]
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func classifyFlowSources(inv ToolFlowInvocation) ([]TaintLabel, string) {

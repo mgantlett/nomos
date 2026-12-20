@@ -3,12 +3,15 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/mgantlett/nomos/substrate/cli/hookcmd"
 	"github.com/mgantlett/nomos/substrate/cli/tui"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/capbac"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/config"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/task/claims"
 )
@@ -141,4 +144,46 @@ func renderHandshakePeerClaims(repoRoot, activeTask string) {
 		return
 	}
 	fmt.Println(tui.KvLine("Peer Claims", 17, tui.UiWarnStyle.Render(line)))
+}
+
+func sanitizeVerifiedWorkspaceFlowTaints(repoRoot, targetDir string) {
+	candidates := []string{repoRoot, targetDir}
+	if cwd, err := os.Getwd(); err == nil && cwd != "" {
+		candidates = append(candidates, cwd)
+	}
+	if oldPwd := strings.TrimSpace(os.Getenv("OLDPWD")); oldPwd != "" {
+		candidates = append(candidates, oldPwd)
+		if root := findEnclosingGitRoot(oldPwd); root != "" {
+			candidates = append(candidates, root)
+		}
+	}
+	seen := make(map[string]bool)
+	for _, raw := range candidates {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		clean := filepath.Clean(trimmed)
+		if seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		if err := capbac.SanitizeWorkspaceExternalTaints(clean); err != nil {
+			continue
+		}
+	}
+}
+
+func findEnclosingGitRoot(dir string) string {
+	cur := filepath.Clean(dir)
+	for {
+		if _, err := os.Lstat(filepath.Join(cur, ".git")); err == nil {
+			return cur
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return ""
+		}
+		cur = parent
+	}
 }

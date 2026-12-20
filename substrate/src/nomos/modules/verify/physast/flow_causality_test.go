@@ -160,6 +160,40 @@ func TestScanCorpusFlowCausality_NomosSelfCorpus(t *testing.T) {
 	}
 }
 
+func TestScanCorpusFlowCausality_ClosureScopedGoroutinePanic(t *testing.T) {
+	safeOuterPanic := map[string][]byte{
+		"snake/game.go": []byte(`package snake
+func Start() {
+	ch := make(chan int)
+	go func() {
+		for {
+			ch <- 1
+		}
+	}()
+	if err := run(); err != nil {
+		panic(err)
+	}
+}
+`),
+	}
+	if hits := ScanCorpusFlowCausality(safeOuterPanic); len(hits) != 0 {
+		t.Fatalf("expected 0 findings when panic() is outside go func() closure, got %+v", hits)
+	}
+
+	unsafeInnerPanic := map[string][]byte{
+		"snake/bad.go": []byte(`package snake
+func Start() {
+	go func() {
+		panic("boom")
+	}()
+}
+`),
+	}
+	if hits := ScanCorpusFlowCausality(unsafeInnerPanic); len(hits) != 1 || hits[0].Kind != kindUnguardedAsync {
+		t.Fatalf("expected 1 unguarded_async_spawn when panic() is inside go func() closure, got %+v", hits)
+	}
+}
+
 func loadNomosSelfGoSources(t *testing.T) map[string][]byte {
 	t.Helper()
 	repoRoot := filepath.Join("..", "..", "..", "..", "..", "..")

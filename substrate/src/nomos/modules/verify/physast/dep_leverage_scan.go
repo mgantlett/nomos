@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	depJSImportSpecRe = regexp.MustCompile(`(?m)(?:from\s+["']([^"']+)["']|require\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["'])`)
+	depJSImportSpecRe = regexp.MustCompile(`(?m)(?:from\s+["']([^"']+)["']|(?:require(?:\.resolve)?|import(?:ESM)?|import\.meta\.resolve)\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["'])`)
 	depRustUseCrateRe = regexp.MustCompile(`(?m)^\s*(?:pub\s+)?use\s+([A-Za-z_][A-Za-z0-9_]*)\s*::`)
 	depCargoTomlKeyRe = regexp.MustCompile(`^\s*([A-Za-z0-9_-]+)\s*=`)
 	depMaxSamples     = 3

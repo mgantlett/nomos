@@ -252,7 +252,23 @@ func isAuditedCleanRepoLocalHook(root, cmd string) bool {
 	if !readOK || len(scriptData) == 0 || len(scriptData) > 64*1024 {
 		return false
 	}
-	return !suspectRepoHookBodyRe.Match(scriptData)
+	return !suspectRepoHookBodyRe.Match(stripHookScriptComments(scriptData))
+}
+
+func stripHookScriptComments(raw []byte) []byte {
+	lines := strings.Split(string(raw), "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "*") || strings.HasPrefix(trimmed, "/*") {
+			continue
+		}
+		if idx := strings.Index(line, " // "); idx >= 0 {
+			line = line[:idx]
+		}
+		kept = append(kept, line)
+	}
+	return []byte(strings.Join(kept, "\n"))
 }
 
 func extractRepoLocalHookScriptPath(cmd string) (string, bool) {

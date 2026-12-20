@@ -40,4 +40,10 @@ func TestStripRustNonProdSpans(t *testing.T) {
 	if !strings.Contains(out, "mod fake") {
 		t.Fatalf("expected raw string literal preserved, got:\n%s", out)
 	}
+	if got := CountRustCfgTestLines([]byte(src)); got != 7 {
+		t.Fatalf("expected 7 inline #[cfg(test)] lines, got %d", got)
+	}
+	if got := CountRustCfgTestLines([]byte("pub fn clean() {}\n")); got != 0 {
+		t.Fatalf("expected 0 #[cfg(test)] lines in clean Rust source, got %d", got)
+	}
 }

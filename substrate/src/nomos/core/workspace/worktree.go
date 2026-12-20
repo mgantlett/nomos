@@ -338,3 +338,26 @@ func IsProtectedBranch(branch string) bool {
 	}
 	return false
 }
+
+// CandidateBaseBranches returns protected trunk branches plus any local release/* maintenance branches.
+func CandidateBaseBranches(workDir string) []string {
+	out := append([]string(nil), ProtectedTrunkBranches...)
+	seen := make(map[string]bool, len(out))
+	for _, b := range out {
+		seen[b] = true
+	}
+	if strings.TrimSpace(workDir) == "" {
+		return out
+	}
+	raw, err := SafeGitCommand(workDir, "for-each-ref", "--format=%(refname:short)", "refs/heads/release/").Output()
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if b := strings.TrimSpace(line); b != "" && !seen[b] {
+			seen[b] = true
+			out = append(out, b)
+		}
+	}
+	return out
+}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 )
 
 var (
@@ -113,7 +114,7 @@ func appendLanguageExtraImports(rel string, imports []string, src []byte) []stri
 	}
 	switch strings.ToLower(path.Ext(rel)) {
 	case ".rs":
-		return appendRustModImports(rel, imports, src)
+		return physast.AppendRustModImports(rel, imports, src)
 	case ".py":
 		return appendPythonRelFromListImports(imports, src)
 	case ".rb":

@@ -139,7 +139,7 @@ func collectBranchCommitsForSchemaAudit(worktreePath string) []auditedCommitEntr
 
 func resolveClosestTrunkDivergenceSHAs(worktreePath string) []string {
 	var best []string
-	for _, trunk := range workspace.ProtectedTrunkBranches {
+	for _, trunk := range workspace.CandidateBaseBranches(worktreePath) {
 		if workspace.SafeGitCommand(worktreePath, "rev-parse", "--verify", trunk).Run() != nil {
 			continue
 		}
@@ -158,7 +158,7 @@ func isPreCommitExempt(worktreePath string) bool {
 	if activeFeatureBranch(worktreePath) == "" {
 		return false
 	}
-	for _, t := range workspace.ProtectedTrunkBranches {
+	for _, t := range workspace.CandidateBaseBranches(worktreePath) {
 		if workspace.SafeGitCommand(worktreePath, "rev-parse", "--verify", t).Run() != nil {
 			continue
 		}

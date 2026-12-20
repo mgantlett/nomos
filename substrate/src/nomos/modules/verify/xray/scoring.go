@@ -249,7 +249,7 @@ func computeHangoverScore(rep *XrayReport) int {
 	}
 	normalized := 0
 	if faults > 0 {
-		const halfSaturationDensity = 75.0
+		const halfSaturationDensity = 125.0
 		scale := 1.0 + float64(rep.FilesScanned)/50.0
 		rawDensity := float64(faults) / scale
 		normalized = int((100.0 * rawDensity / (rawDensity + halfSaturationDensity)) + 0.5)

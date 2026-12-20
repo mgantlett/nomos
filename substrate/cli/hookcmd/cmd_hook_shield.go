@@ -4,12 +4,15 @@ package hookcmd
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/cli/hookcmd/shellguard"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/capbac"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/config"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/mem"
 )
 
@@ -53,15 +56,8 @@ func recordMnemePitfallDeflection(wsRoot string, tr *HookSessionTrace) {
 	if tr == nil || tr.DeflectionRecorded || len(tr.RecalledPitfallDirs) == 0 {
 		return
 	}
-	repoRoot := findRepoRootFast(wsRoot)
-	if repoRoot == "" {
-		return
-	}
-	branch := resolveCurrentGitBranchFast(wsRoot)
-	if branch == "" || branch == gitHeadRef {
-		return
-	}
-	if mem.QueryBranchShieldCatches(repoRoot, branch) > 0 {
+	repoRoot, branch := findRepoRootFast(wsRoot), resolveCurrentGitBranchFast(wsRoot)
+	if repoRoot == "" || branch == "" || branch == gitHeadRef || mem.QueryBranchShieldCatches(repoRoot, branch) > 0 {
 		return
 	}
 	mem.RecordShieldEvent(repoRoot, mem.ShieldCategoryMnemeDeflection, "MnemeRecall", branch, strings.Join(tr.RecalledPitfallDirs, ","))
@@ -89,4 +85,84 @@ func recordPreToolShieldDeny(p *shellguard.HookPayload, hermeticDir, reason stri
 		cat, gate = mem.ShieldCategoryTrunkGuard, "BranchGuard"
 	}
 	mem.RecordShieldEventForAgent(repoRoot, p.AgentVendor, cat, gate, resolveCurrentGitBranchFast(branchDir), reason)
+}
+
+func isAllowlistedReadOnlyFetch(wsRoot, cmd string) bool {
+	if cmd == "" || capbac.HasUnquotedShellChainingOrSub(cmd) || !strings.Contains(cmd, "http") {
+		return false
+	}
+	words := capbac.TokenizeQuotedShellWords(cmd)
+	if len(words) < 2 || (words[0] != "curl" && words[0] != "wget") {
+		return false
+	}
+	cfg, err := config.LoadConfig(wsRoot)
+	if err != nil || cfg == nil || len(cfg.Governance.Boundary.AllowedEgressDomains) == 0 {
+		return false
+	}
+	return argsTargetOnlyAllowedDomains(words[1:], cfg.Governance.Boundary.AllowedEgressDomains)
+}
+
+func argsTargetOnlyAllowedDomains(args, allowed []string) bool {
+	sawURL := false
+	for _, w := range args {
+		if isMutatingHTTPFlag(w) {
+			return false
+		}
+		if !strings.HasPrefix(w, "http://") && !strings.HasPrefix(w, "https://") {
+			continue
+		}
+		u, err := url.Parse(w)
+		if err != nil || u.Hostname() == "" || !hostAllowedByList(u.Hostname(), allowed) {
+			return false
+		}
+		sawURL = true
+	}
+	return sawURL
+}
+
+func isMutatingHTTPFlag(w string) bool {
+	return w == "-d" || w == "-F" || w == "-T" || w == "-X" ||
+		strings.HasPrefix(w, "--data") || strings.HasPrefix(w, "--form") ||
+		w == "--json" || strings.HasPrefix(w, "--upload-file") || strings.HasPrefix(w, "--post-")
+}
+
+func hostAllowedByList(host string, allowed []string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	for _, raw := range allowed {
+		pat := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(raw, "*."))), ".")
+		if pat != "" && (h == pat || strings.HasSuffix(h, "."+pat)) {
+			return true
+		}
+	}
+	return false
+}
+
+func isAttestedCrossRepoGitPush(callerRoot, cmdLine string) bool {
+	targetDir := extractGitDashCTarget(cmdLine)
+	if targetDir == "" {
+		return false
+	}
+	absTarget, err := filepath.Abs(targetDir)
+	targetRoot := findRepoRootFast(absTarget)
+	if err != nil || targetRoot == "" || filepath.Clean(targetRoot) == filepath.Clean(callerRoot) || !capbac.CheckWorkspaceReleaseTaint(targetRoot).Allowed {
+		return false
+	}
+	if out, sErr := workspace.SafeGitCommand(targetRoot, "status", "--porcelain").Output(); sErr != nil || strings.TrimSpace(string(out)) != "" {
+		return false
+	}
+	noteOut, nErr := workspace.SafeGitCommand(targetRoot, "notes", "--ref=nomos/releases", "show", "HEAD").Output()
+	return nErr == nil && strings.TrimSpace(string(noteOut)) != ""
+}
+
+func extractGitDashCTarget(cmdLine string) string {
+	words := capbac.TokenizeQuotedShellWords(cmdLine)
+	if len(words) < 4 || strings.ToLower(filepath.Base(words[0])) != "git" {
+		return ""
+	}
+	for i := 1; i+1 < len(words) && strings.HasPrefix(words[i], "-"); i++ {
+		if words[i] == "-C" {
+			return words[i+1]
+		}
+	}
+	return ""
 }

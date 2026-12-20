@@ -401,3 +401,33 @@ func TestScanRepository_SurfacesMagicStringClusterInHotspots(t *testing.T) {
 		t.Fatalf("expected markdown output to identify magic string hotspot, got:\n%s", md)
 	}
 }
+
+func TestScanRepository_ExcludesRustCfgTestFromMonolithLOC(t *testing.T) {
+	root := t.TempDir()
+	srcDir := filepath.Join(root, "src")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for i := 0; i < 64; i++ {
+		b.WriteString("pub fn f")
+		b.WriteString(strings.Repeat("a", i%3))
+		b.WriteString(string(rune('0' + i%10)))
+		b.WriteString("() -> i32 {\n    let x = 1;\n    let y = 2;\n    x + y\n}\n")
+	}
+	b.WriteString("fn main() {}\n#[cfg(test)]\nmod tests {\n")
+	for i := 0; i < 250; i++ {
+		b.WriteString("    #[test] fn t() { assert_eq!(1, 1); }\n")
+	}
+	b.WriteString("}\n")
+	if err := os.WriteFile(filepath.Join(srcDir, "main.rs"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	if rep.MonolithFiles != 0 {
+		t.Fatalf("expected Rust inline #[cfg(test)] block excluded from MonolithFiles, got %d (maxFileLOC=%d)", rep.MonolithFiles, rep.BaselineEnvelope.ObservedMaxFileLOC)
+	}
+}

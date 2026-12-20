@@ -215,6 +215,7 @@ func computeImplementationMetrics(relSlash, lang string, loc int, data []byte, t
 	metricData := data
 	if lang == "rust" {
 		metricData = workspace.StripRustNonProdSpans(data)
+		loc = max(1, loc-workspace.CountRustCfgTestLines(data))
 	}
 	funcs, err := polyast.ExtractFunctions(lang, relSlash, metricData)
 	if err != nil {

@@ -22,28 +22,20 @@ type scopeMutationPair struct {
 
 func evaluateJITDirectoryPitfallAdvisory(p *shellguard.HookPayload, hermeticDir string) string {
 	wtRoot := resolveWorktreeTraceRoot(p, hermeticDir)
-	if wtRoot == "" {
-		return ""
-	}
 	tracePath := resolveTraceStateFilePath(wtRoot)
-	if tracePath == "" {
+	if wtRoot == "" || tracePath == "" {
 		return ""
 	}
-	canonWt := shellguard.NormalizeCanonicalPath(wtRoot, "/")
-	baseCwd := shellguard.ResolveWorkspaceDir(p, hermeticDir)
+	canonWt, baseCwd := shellguard.NormalizeCanonicalPath(wtRoot, "/"), shellguard.ResolveWorkspaceDir(p, hermeticDir)
 	tr := loadOrInitScopedSessionTrace(tracePath, wtRoot, wtRoot)
 	pairs, dirty := collectUnseenMutationScopes(p, &tr, canonWt, baseCwd)
 	if dirty {
 		writeRegularHookJSON(tracePath, tr)
 	}
-	if len(pairs) == 0 {
+	if _, err := os.Stat(config.ResolveMnemeDBPath()); len(pairs) == 0 || err != nil {
 		return ""
 	}
-	if _, err := os.Stat(config.ResolveMnemeDBPath()); err != nil {
-		return ""
-	}
-	repoRoot := resolveWorktreePrimaryRepoRoot(wtRoot)
-	taskKey := ExtractTaskKeyFromDirName(filepath.Base(filepath.Clean(wtRoot)))
+	repoRoot, taskKey := resolveWorktreePrimaryRepoRoot(wtRoot), ExtractTaskKeyFromDirName(filepath.Base(filepath.Clean(wtRoot)))
 	var lines []string
 	for _, pair := range pairs {
 		for _, item := range recallScopedDirectoryPitfalls(repoRoot, taskKey, pair.relFile, pair.relDir) {
@@ -110,14 +102,12 @@ func collectMatchingScopedPitfallSet(repoRoot, relDir string) map[string]bool {
 		return nil
 	}
 	repoID := strings.ToLower(filepath.Base(filepath.Clean(repoRoot)))
-	topicSuffix := ":" + strings.ToLower(strings.TrimSpace(relDir))
-	inBracketTag := " in " + relDir + "]"
+	topicSuffix, inBracketTag := ":"+strings.ToLower(strings.TrimSpace(relDir)), " in "+relDir+"]"
 	matched := make(map[string]bool)
 	for _, m := range all {
-		if m == nil || m.Status != mem.StatusActive || (m.Kind != mem.KindPitfall && m.Kind != mem.KindDeadEnd) || strings.ToLower(strings.TrimSpace(m.RepoID)) != repoID {
-			continue
-		}
-		if strings.HasSuffix(strings.ToLower(strings.TrimSpace(m.Topic)), topicSuffix) || strings.Contains(m.Content, inBracketTag) {
+		isKind := m != nil && m.Status == mem.StatusActive && (m.Kind == mem.KindPitfall || m.Kind == mem.KindDeadEnd)
+		isMatch := isKind && strings.ToLower(strings.TrimSpace(m.RepoID)) == repoID
+		if isMatch && (strings.HasSuffix(strings.ToLower(strings.TrimSpace(m.Topic)), topicSuffix) || strings.Contains(m.Content, inBracketTag)) {
 			matched[m.Content] = true
 		}
 	}
@@ -143,20 +133,14 @@ func evaluateTestPlacementHygieneAdvisory(resolved, baseCwd string) string {
 		return ""
 	}
 	rel, err := filepath.Rel(wsRoot, resolved)
-	if err != nil {
-		return ""
-	}
 	slashRel := filepath.ToSlash(filepath.Clean(rel))
-	if slashRel == "." || strings.HasPrefix(slashRel, "..") || strings.HasPrefix(strings.ToLower(slashRel), ".tmp/") {
+	if err != nil || slashRel == "." || strings.HasPrefix(slashRel, "..") || strings.HasPrefix(strings.ToLower(slashRel), ".tmp/") {
 		return ""
 	}
 	if !workspaceHasZeroTrackedTests(wsRoot) || !markTestHygieneAdvisedOnce(wsRoot) {
 		return ""
 	}
-	return fmt.Sprintf(
-		"💡 [Nomos Deliverable Hygiene] Created '%s' outside '.tmp/tests/' in a workspace with zero baseline tests; keep deliverable files clean by placing scratch verification tests under '.tmp/tests/test_<module>.py' (or '.tmp/tests/') unless tests were explicitly requested.",
-		slashRel,
-	)
+	return fmt.Sprintf("💡 [Nomos Deliverable Hygiene] Created '%s' outside '.tmp/tests/' in a workspace with zero baseline tests; keep deliverable files clean by placing scratch verification tests under '.tmp/tests/test_<module>.py' (or '.tmp/tests/') unless tests were explicitly requested.", slashRel)
 }
 
 func resolveHygieneRoot(resolved, baseCwd string) string {
@@ -172,14 +156,11 @@ func resolveHygieneRoot(resolved, baseCwd string) string {
 }
 
 func workspaceHasZeroTrackedTests(wsRoot string) bool {
-	if strings.TrimSpace(wsRoot) == "" {
-		return false
-	}
-	if _, err := os.Stat(filepath.Join(wsRoot, ".git")); err != nil {
+	if _, err := os.Stat(filepath.Join(wsRoot, ".git")); strings.TrimSpace(wsRoot) != "" && err != nil {
 		return true
 	}
 	out, gErr := workspace.RunSafeGit(wsRoot, "ls-files")
-	if gErr != nil {
+	if strings.TrimSpace(wsRoot) == "" || gErr != nil {
 		return false
 	}
 	for _, line := range strings.Split(string(out), "\n") {
@@ -196,8 +177,5 @@ func markTestHygieneAdvisedOnce(wsRoot string) bool {
 	if _, err := os.Stat(marker); err == nil {
 		return false
 	}
-	if wErr := os.WriteFile(marker, []byte("1"), 0600); wErr != nil {
-		return true
-	}
-	return true
+	return os.WriteFile(marker, []byte("1"), 0600) == nil || true
 }

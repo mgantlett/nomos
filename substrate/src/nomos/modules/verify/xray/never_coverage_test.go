@@ -94,3 +94,44 @@ func TestScanNeverCoverage_WordBoundaryAndEtiquettePrecision(t *testing.T) {
 		t.Fatalf("expected symlink rule to map to ZeroFilesystemAliasGate, got %q", cov.UnbackedWishes[3].SuggestedSensor)
 	}
 }
+
+func TestScanNeverCoverage_ContextSentenceAndCommunityFilter(t *testing.T) {
+	contribOnlyRepo := t.TempDir()
+	cla := "# Contributing\nIf you or your current employer have already signed the Google CLA (even if it\nwas for a different project), you probably don't need to do it again.\n"
+	if err := os.WriteFile(filepath.Join(contribOnlyRepo, "CONTRIBUTING.md"), []byte(cla), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if cov := ScanNeverCoverage(contribOnlyRepo); cov != nil {
+		t.Fatalf("expected human CONTRIBUTING.md to be excluded from Never coverage, got %+v", cov)
+	}
+
+	repo := t.TempDir()
+	agents := `# Agent Guide
+Enterprise multi-seat orchestration, autonomous Tier 2 coding agents, and hosted control-plane surfaces live outside this repository (see intent/intent.md). Never commit hardcoded host paths, secrets, or proprietary dependencies.
+The static binary is never required to phone home at runtime.
+Files and browser state survive, Python variables do not.
+Pull requests that do not follow it are closed.
+If you already signed the CLA (even if it
+was for a different project), you probably don't need to do it again.
+Community standards & security: Participation is governed by CODE_OF_CONDUCT.md. Never report security vulnerabilities in public issues or discussions; see SECURITY.md.
+`
+	if err := os.WriteFile(filepath.Join(repo, "AGENTS.md"), []byte(agents), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "CLAUDE.md"), []byte(agents), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nomosCfg := "project: demo\ndefault_branch: main\ngovernance:\n  quality_gates:\n    strict_mode: true\n"
+	if err := os.WriteFile(filepath.Join(repo, "nomos.yaml"), []byte(nomosCfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cov := ScanNeverCoverage(repo)
+	if cov == nil || cov.TotalNevers != 1 || cov.BackedNevers != 1 || cov.WishNevers != 0 || cov.CoveragePct != 100 {
+		t.Fatalf("expected 1/1 backed (100%%) after wrapped-line collapse and non-rule filter, got %+v", cov)
+	}
+	// Verify nomos itself reports 0 unbacked wishes.
+	nomosRoot := filepath.Join("..", "..", "..", "..", "..", "..")
+	if selfCov := ScanNeverCoverage(nomosRoot); selfCov != nil && selfCov.WishNevers != 0 {
+		t.Fatalf("expected 0 unbacked wishes on nomos repository itself, got %+v", selfCov)
+	}
+}

@@ -49,7 +49,56 @@ func matchesSpawnRule(rule spawnHazardRule, lang, bodyText string) bool {
 	if !containsExactStr(rule.langs, lang) {
 		return false
 	}
-	return containsAnySubstr(bodyText, rule.spawn) && strings.Contains(bodyText, rule.hazard) && !containsAnySubstr(bodyText, rule.guard)
+	for _, token := range rule.spawn {
+		for offset := 0; offset < len(bodyText); {
+			relIdx := strings.Index(bodyText[offset:], token)
+			if relIdx < 0 {
+				break
+			}
+			absIdx := offset + relIdx
+			block, foundBrace := extractSpawnClosureBlock(bodyText, absIdx+len(token))
+			if !foundBrace {
+				block = bodyText
+			}
+			if strings.Contains(block, rule.hazard) && !containsAnySubstr(block, rule.guard) {
+				return true
+			}
+			if !foundBrace {
+				return false
+			}
+			offset = absIdx + len(token)
+		}
+	}
+	return false
+}
+
+func extractSpawnClosureBlock(src string, start int) (string, bool) {
+	openIdx := -1
+	for i := start; i < len(src); i++ {
+		ch := src[i]
+		if ch == '{' {
+			openIdx = i
+			break
+		}
+		if ch == '\n' {
+			return "", false
+		}
+	}
+	if openIdx < 0 {
+		return "", false
+	}
+	depth := 0
+	for i := openIdx; i < len(src); i++ {
+		if src[i] == '{' {
+			depth++
+		} else if src[i] == '}' {
+			depth--
+			if depth == 0 {
+				return src[openIdx : i+1], true
+			}
+		}
+	}
+	return src[openIdx:], true
 }
 
 func containsExactStr(items []string, target string) bool {

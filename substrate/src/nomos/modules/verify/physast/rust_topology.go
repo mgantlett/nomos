@@ -1,5 +1,5 @@
-// Package xray implements Rust module tree, Cargo workspace crate, and path/include resolution.
-package xray
+// Package physast implements Rust module tree, Cargo workspace crate, and path/include resolution.
+package physast
 
 import (
 	"os"
@@ -21,7 +21,8 @@ func isRustDirRootFile(rel string) bool {
 	return base == "main.rs" || base == "lib.rs" || base == "mod.rs" || base == "build.rs"
 }
 
-func appendRustModImports(rel string, imports []string, src []byte) []string {
+// AppendRustModImports extracts relative Rust mod, #[path], and include! targets from src.
+func AppendRustModImports(rel string, imports []string, src []byte) []string {
 	text := string(src)
 	isRoot := isRustDirRootFile(rel)
 	stem := strings.TrimSuffix(path.Base(rel), ".rs")
@@ -56,7 +57,8 @@ func appendRustPathAndIncludeImports(imports []string, text string, isRoot bool,
 	return imports
 }
 
-func indexCargoWorkspaceCrates(absRoot string, files []string) map[string]string {
+// IndexCargoWorkspaceCrates maps Cargo workspace crate names to their source directory.
+func IndexCargoWorkspaceCrates(absRoot string, files []string) map[string]string {
 	crates := make(map[string]string)
 	for _, f := range files {
 		if path.Base(f) != "lib.rs" && path.Base(f) != "main.rs" {
@@ -101,7 +103,8 @@ func readCargoCrateName(tomlPath string) string {
 	return ""
 }
 
-func resolveRustUseCandidates(relFile, trimmed, srcPre string, cargoCrates map[string]string) []string {
+// ResolveRustUseCandidates resolves a Rust use path against the current crate and workspace crate map.
+func ResolveRustUseCandidates(relFile, trimmed, srcPre string, cargoCrates map[string]string) []string {
 	relDir := path.Dir(relFile)
 	isRoot := isRustDirRootFile(relFile)
 	stem := strings.TrimSuffix(path.Base(relFile), ".rs")

@@ -2,6 +2,7 @@
 package vscope
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -190,17 +191,31 @@ func collectScopeStatusFiles(workDir string, fileSet map[string]struct{}) {
 }
 
 func collectScopeDiffFiles(workDir string, fileSet map[string]struct{}) {
-	branches := []string{"main...HEAD", "origin/main...HEAD", "master...HEAD", "develop...HEAD", "trunk...HEAD"}
-	for _, b := range branches {
-		out, err := workspace.RunSafeGit(workDir, "diff", "--name-only", b)
-		if err == nil {
-			for _, line := range strings.Split(string(out), "\n") {
-				line = strings.TrimSpace(strings.Trim(line, "\""))
-				if line != "" {
-					fileSet[line] = struct{}{}
-				}
+	bestDist := -1
+	var bestOut []byte
+	for _, ref := range append(workspace.CandidateBaseBranches(workDir), "origin/main", "develop", "trunk") {
+		mbRaw, mbErr := workspace.RunSafeGit(workDir, "merge-base", ref, "HEAD")
+		if mbErr != nil {
+			continue
+		}
+		mb := strings.TrimSpace(string(mbRaw))
+		cntRaw, cErr := workspace.RunSafeGit(workDir, "rev-list", "--count", mb+"..HEAD")
+		if cErr != nil {
+			continue
+		}
+		dist := 0
+		if _, sErr := fmt.Sscanf(strings.TrimSpace(string(cntRaw)), "%d", &dist); sErr != nil {
+			continue
+		}
+		if bestDist < 0 || dist < bestDist {
+			if diffOut, dErr := workspace.RunSafeGit(workDir, "diff", "--name-only", mb+"...HEAD"); dErr == nil {
+				bestDist, bestOut = dist, diffOut
 			}
-			return
+		}
+	}
+	for _, line := range strings.Split(string(bestOut), "\n") {
+		if trimmed := strings.TrimSpace(strings.Trim(line, "\"")); trimmed != "" {
+			fileSet[trimmed] = struct{}{}
 		}
 	}
 }

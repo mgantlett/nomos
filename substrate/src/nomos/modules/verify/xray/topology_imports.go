@@ -10,6 +10,7 @@ import (
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/impact"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 )
 
 var sourceExtsTry = workspace.RelativeImportProbeSuffixes()
@@ -205,7 +206,7 @@ func resolveGoOrRustImportTargets(relFile, rawImp string, idx *topologyIndexMaps
 	}
 	if strings.HasSuffix(relFile, ".rs") && !strings.HasPrefix(strings.TrimSpace(rawImp), ".") {
 		srcPre := findEnclosingSegmentPrefix(path.Dir(relFile), "src")
-		return matchPathCandidates(resolveRustUseCandidates(relFile, strings.TrimSpace(rawImp), srcPre, idx.cargoCrates), idx.fileSet), true
+		return matchPathCandidates(physast.ResolveRustUseCandidates(relFile, strings.TrimSpace(rawImp), srcPre, idx.cargoCrates), idx.fileSet), true
 	}
 	return nil, false
 }

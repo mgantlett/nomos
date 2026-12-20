@@ -36,6 +36,26 @@ func TestScanDependencyLeverage_ZeroPenaltyOnSinglePackageAdapter(t *testing.T) 
 	}
 }
 
+func TestScanDependencyLeverage_JSDynamicImportsAndResolve(t *testing.T) {
+	root := t.TempDir()
+	pkgJSON := `{"name":"demo","dependencies":{"@clack/prompts":"^1.3.0","tree-sitter-wasms":"^0.1.11","unused-pkg":"^1.0.0"}}`
+	mustWriteDepFile(t, filepath.Join(root, "package.json"), pkgJSON)
+	mustWriteDepFile(t, filepath.Join(root, "src/install.ts"), "export async function run() {\n\tconst clack = await importESM('@clack/prompts');\n\tconst alt = await import('@clack/prompts');\n\treturn [clack, alt];\n}\n")
+	mustWriteDepFile(t, filepath.Join(root, "src/grammars.ts"), "export function wasmPath() {\n\treturn require.resolve('tree-sitter-wasms/out/tree-sitter-go.wasm');\n}\n")
+
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	lev := rep.DependencyLeverage
+	if lev == nil || lev.TotalDirectDeps != 3 || lev.ZeroImportDeps != 1 || lev.SingleSiteDeps != 2 {
+		t.Fatalf("expected 1 zero-import and 2 single-site deps via dynamic import/resolve, got %+v", lev)
+	}
+	if lev.Items[0].Dependency != "unused-pkg" || lev.Items[0].DirectImportFiles != 0 {
+		t.Fatalf("expected unused-pkg ranked first with 0 imports, got %+v", lev.Items[0])
+	}
+}
+
 func mustWriteDepFile(t *testing.T, fullPath, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {

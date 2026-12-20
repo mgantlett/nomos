@@ -160,9 +160,18 @@ func evaluateMCPPreToolGuard(p *shellguard.HookPayload, hermeticDir string) shel
 
 func evaluateCapabilityFlowGuard(p *shellguard.HookPayload, hermeticDir string) shellguard.HookDecision {
 	wsRoot := resolveCanonicalHookWorkspace(p, hermeticDir)
+	if isAllowlistedReadOnlyFetch(wsRoot, p.CommandLine) {
+		return shellguard.AllowDecision()
+	}
 	flowDec := capbac.EvaluateWorkspaceToolFlow(wsRoot, capbac.ToolFlowInvocation{
-		ToolName: p.ToolName, TargetFile: p.TargetFile, CommandLine: p.CommandLine, ArgsDigest: p.ArgsDigest,
+		ToolName:    p.ToolName,
+		TargetFile:  p.TargetFile,
+		CommandLine: p.CommandLine,
+		ArgsDigest:  p.ArgsDigest,
 	})
+	if !flowDec.Allowed && flowDec.Role == capbac.FlowRoleSinkPrivilegedRelease && isAttestedCrossRepoGitPush(wsRoot, p.CommandLine) {
+		return shellguard.AllowDecision()
+	}
 	if !flowDec.Allowed {
 		return shellguard.DenyDecision(flowDec.Reason)
 	}

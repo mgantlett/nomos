@@ -8,6 +8,7 @@ import (
 
 	"github.com/mgantlett/nomos/substrate/cli/hookcmd"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/capbac"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 )
 
 func TestHookPreTool_CapabilityFlowTaintAndSessionReset(t *testing.T) {
@@ -183,5 +184,60 @@ func TestHookPreTool_ZeroTrustMCPBoundaryAndIFC(t *testing.T) {
 	}
 	if err := hookcmd.EvaluatePrePushIFCGate(repoDir); err != nil {
 		t.Fatalf("TC-FLOW-12: expected EvaluatePrePushIFCGate allow after Exit 0 clear, got %v", err)
+	}
+}
+
+func TestPreToolHook_AttestedCrossRepoGitPushExemption(t *testing.T) {
+	t.Setenv("NOMOS_HOME", t.TempDir())
+	callerRepo := workspace.InitHermeticGitRepo(t)
+	targetRepo := workspace.InitHermeticGitRepo(t)
+	targetFile := filepath.Join(targetRepo, "clean.txt")
+	if err := os.WriteFile(targetFile, []byte("ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.RunSafeGit(targetRepo, "add", "clean.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.RunSafeGit(targetRepo, "commit", "-m", "sealed"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Taint callerRepo only.
+	_ = capbac.EvaluateWorkspaceToolFlow(callerRepo, capbac.ToolFlowInvocation{ToolName: "WebFetch"})
+
+	// Unattested targetRepo remains blocked.
+	unattested := executeHookCmd(t, []string{"pre-tool"}, map[string]any{
+		"cwd":        callerRepo,
+		"tool_name":  "Bash",
+		"tool_input": map[string]any{"command": "git -C " + targetRepo + " push vault main"},
+	})
+	if dec := parseDecision(t, unattested); dec.Decision != "deny" {
+		t.Fatalf("expected unattested cross-repo push denied, got %+v", dec)
+	}
+
+	// Seal HEAD with refs/notes/nomos/releases -> clean targetRepo allowed.
+	if _, err := workspace.RunSafeGit(targetRepo, "notes", "--ref=nomos/releases", "add", "-m", "58/58 PASS", "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	attested := executeHookCmd(t, []string{"pre-tool"}, map[string]any{
+		"cwd":        callerRepo,
+		"tool_name":  "Bash",
+		"tool_input": map[string]any{"command": "git -C " + targetRepo + " push vault main"},
+	})
+	if dec := parseDecision(t, attested); dec.Decision != "allow" {
+		t.Fatalf("expected attested clean cross-repo push allowed, got %+v", dec)
+	}
+
+	// Dirty targetRepo remains blocked even with note on HEAD.
+	if err := os.WriteFile(targetFile, []byte("dirty\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dirty := executeHookCmd(t, []string{"pre-tool"}, map[string]any{
+		"cwd":        callerRepo,
+		"tool_name":  "Bash",
+		"tool_input": map[string]any{"command": "git -C " + targetRepo + " push vault main"},
+	})
+	if dec := parseDecision(t, dirty); dec.Decision != "deny" {
+		t.Fatalf("expected dirty cross-repo push denied, got %+v", dec)
 	}
 }

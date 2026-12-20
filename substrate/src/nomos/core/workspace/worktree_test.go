@@ -354,3 +354,23 @@ func TestPruneOrphanWorktrees_PreservesActiveAndSweepsOrphans(t *testing.T) {
 		t.Fatalf("expected active worktree SUB-1201 to be preserved: %v", err)
 	}
 }
+
+func TestCandidateBaseBranches_IncludesReleaseBranches(t *testing.T) {
+	repoDir := InitHermeticGitRepo(t)
+	if err := SafeGitCommand(repoDir, "branch", "release/v4.50.x").Run(); err != nil {
+		t.Fatalf("create release branch: %v", err)
+	}
+	cands := CandidateBaseBranches(repoDir)
+	foundMain, foundRelease := false, false
+	for _, b := range cands {
+		if b == "main" {
+			foundMain = true
+		}
+		if b == "release/v4.50.x" {
+			foundRelease = true
+		}
+	}
+	if !foundMain || !foundRelease {
+		t.Fatalf("expected both main and release/v4.50.x in CandidateBaseBranches, got %v", cands)
+	}
+}

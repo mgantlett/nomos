@@ -137,6 +137,36 @@ func TestASC03StealthUnicodeAndGlassWormVariationSelectors(t *testing.T) {
 	if got := EvaluateWorkspace(bundleRoot, nil, nil); len(got) != 0 {
 		t.Fatalf("expected .svelte-kit and hashed bundle chunks skipped, got %+v", got)
 	}
+	// Source comments with literal U+FEFF/ZWSP and mid-file BOMs pass, while BiDi and agent-doc invisibles stay fail-closed.
+	if got := ScanStealthUnicode("codegraph-kernel/src/cfnptr.rs", []byte("/// JS \\s = [\\t\\n \uFEFF].\nfn jsws_len() {}\n")); len(got) != 0 {
+		t.Fatalf("expected Rust doc-comment U+FEFF to pass, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/lexer.ts", []byte("const x = 1;\n\uFEFFconst y = 2; // note \u200B\n")); len(got) != 0 {
+		t.Fatalf("expected mid-file BOM and trailing comment ZWSP to pass, got %+v", got)
+	}
+	if got := ScanStealthUnicode("codegraph-kernel/src/cfnptr.rs", []byte("/// safe \u202E comment\nfn f() {}\n")); len(got) == 0 {
+		t.Fatal("expected Trojan Source BiDi override inside Rust doc comment to fail closed")
+	}
+	if got := ScanStealthUnicode("AGENTS.md", []byte("safe\n\uFEFFrule\n")); len(got) == 0 {
+		t.Fatal("expected U+FEFF inside AGENTS.md to fail closed")
+	}
+	// Wild-corpus regressions: RTL/LTR mark beside natural script, Python raw whitespace regex class,
+	// prose mention of curl|sh inside backticks, and repo-local hook script comment mentioning fetch (.
+	if got := ScanStealthUnicode("docs/language_names.yml", []byte("ug: ئۇيغۇرچە\u200e\n")); len(got) != 0 {
+		t.Fatalf("expected LRM beside Uyghur natural script to pass, got %+v", got)
+	}
+	if got := ScanStealthUnicode("browser_use/ax.py", []byte("return re.sub(r'[ \\t\\n\\r\\f\ufeff]+', ' ', s)\n")); len(got) != 0 {
+		t.Fatalf("expected Python raw regex whitespace class with U+FEFF to pass, got %+v", got)
+	}
+	if got := ScanInstructionPayloads("skills/qa/SKILL.md", []byte("(No `uv` and can't `curl | sh`? Install uv from docs.)\n")); len(got) != 0 {
+		t.Fatalf("expected backticked prose mention of curl | sh to pass, got %+v", got)
+	}
+	hookRoot := t.TempDir()
+	writeFixture(t, hookRoot, ".claude/settings.json", `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node \"$CLAUDE_PROJECT_DIR/scripts/check.mjs\""}]}]}}`)
+	writeFixture(t, hookRoot, "scripts/check.mjs", "// A failed fetch (offline) falls back locally.\nconsole.log('ok');\n")
+	if got := ScanAgentManifests(hookRoot, nil); len(got) != 1 || !strings.HasPrefix(got[0].Summary, "unpinned repo-local '") {
+		t.Fatalf("expected repo-local hook with comment 'fetch (' demoted to advisory, got %+v", got)
+	}
 }
 
 // @verifies TC-ASC-04
