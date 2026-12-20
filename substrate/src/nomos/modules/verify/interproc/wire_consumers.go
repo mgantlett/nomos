@@ -3,6 +3,7 @@ package interproc
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 var (
@@ -37,6 +38,9 @@ func ScanWireConservation(idx *CorpusIndex) []Finding {
 func scanFileWireConsumers(f *IndexedFile, routes map[string]*RouteSchema) []Finding {
 	var out []Finding
 	for i, rawLine := range f.RawLines {
+		if !strings.Contains(rawLine, "/api/") {
+			continue
+		}
 		m := internalFetchRe.FindStringSubmatch(rawLine)
 		if len(m) < 2 {
 			continue

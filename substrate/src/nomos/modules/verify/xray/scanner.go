@@ -174,7 +174,10 @@ func sanitizeProjectName(absRoot string) string {
 }
 
 func isBundledAssetRelPath(relSlash string) bool {
-	if strings.Contains(relSlash, "/sovereign-sandbox/assets/") || strings.Contains(relSlash, "/_app/immutable/") {
+	if strings.Contains(relSlash, "/sovereign-sandbox/assets/") ||
+		strings.Contains(relSlash, "/_app/immutable/") ||
+		strings.Contains(relSlash, "/_next/") ||
+		strings.HasPrefix(relSlash, "_next/") {
 		return true
 	}
 	return strings.Contains(relSlash, "/assets/") && hashedBundleChunkRe.MatchString(relSlash)

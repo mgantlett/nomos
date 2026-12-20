@@ -176,13 +176,13 @@ func collectPolyglotDTOs(f *IndexedFile, dtos map[string]map[string]bool) {
 }
 
 func matchPolyDTODecl(lang, line string) (string, *regexp.Regexp) {
-	if (lang == "typescript" || lang == "svelte") && tsInterfaceRe.MatchString(line) {
+	if (lang == "typescript" || lang == "svelte") && strings.Contains(line, "interface") && tsInterfaceRe.MatchString(line) {
 		return tsInterfaceRe.FindStringSubmatch(line)[1], tsPropKeyRe
 	}
-	if lang == "python" && pyModelDeclRe.MatchString(line) {
+	if lang == "python" && strings.Contains(line, "class") && pyModelDeclRe.MatchString(line) {
 		return pyModelDeclRe.FindStringSubmatch(line)[1], pyFieldDeclRe
 	}
-	if lang == "rust" && rustStructRe.MatchString(line) {
+	if lang == "rust" && strings.Contains(line, "struct") && rustStructRe.MatchString(line) {
 		return rustStructRe.FindStringSubmatch(line)[1], rustFieldRe
 	}
 	return "", nil
@@ -201,6 +201,9 @@ func extractPolyDTOFields(lines []string, start, end int, fieldRe *regexp.Regexp
 func collectGoRoutes(f *IndexedFile, dtos map[string]map[string]bool, routes map[string]*RouteSchema) {
 	handlerDTOs := indexGoHandlerDTOs(f, dtos)
 	for i, rawLine := range f.RawLines {
+		if !strings.Contains(rawLine, "/api/") {
+			continue
+		}
 		m := polyRouteRegRe.FindStringSubmatch(rawLine)
 		if len(m) < 2 {
 			continue
@@ -263,6 +266,9 @@ func mergeRouteFromHandlerLine(routes map[string]*RouteSchema, norm, file string
 
 func collectPolyglotRoutes(f *IndexedFile, dtos map[string]map[string]bool, routes map[string]*RouteSchema) {
 	for i, rawLine := range f.RawLines {
+		if !strings.Contains(rawLine, "/api/") {
+			continue
+		}
 		m := polyRouteRegRe.FindStringSubmatch(rawLine)
 		if len(m) < 2 {
 			continue

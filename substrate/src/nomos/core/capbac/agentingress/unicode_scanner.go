@@ -11,6 +11,12 @@ import (
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 )
 
+type stealthScanCtx struct {
+	norm     string
+	data     []byte
+	codeOnly []byte
+}
+
 // ScanStealthUnicode inspects UTF-8 text for Unicode Tags, Trojan Source BiDi controls,
 // zero-width invisibles, and GlassWorm Variation Selectors (ASC-UNI-01) (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
 func ScanStealthUnicode(relSlash string, data []byte) []AgentIngressFinding {
@@ -18,14 +24,25 @@ func ScanStealthUnicode(relSlash string, data []byte) []AgentIngressFinding {
 		return nil
 	}
 	norm := NormalizeRelSlash(relSlash)
+	ctx := stealthScanCtx{
+		norm: norm,
+		data: data,
+	}
+	if isApplicationSourceSanitizerScope(norm) {
+		ctx.codeOnly = blankApplicationLiteralsAndComments(norm, data)
+	}
+	return scanStealthRunes(ctx)
+}
+
+func scanStealthRunes(ctx stealthScanCtx) []AgentIngressFinding {
 	var findings []AgentIngressFinding
 	var digest string
 	line := 1
 	var prev rune
 	seenKind := make(map[string]bool)
 
-	for offset := 0; offset < len(data); {
-		r, size := utf8.DecodeRune(data[offset:])
+	for offset := 0; offset < len(ctx.data); {
+		r, size := utf8.DecodeRune(ctx.data[offset:])
 		if r == '\n' {
 			line++
 			prev = r
@@ -33,24 +50,25 @@ func ScanStealthUnicode(relSlash string, data []byte) []AgentIngressFinding {
 			continue
 		}
 		if r == 0x1F3F4 {
-			if skip := matchFlagTagSequence(data[offset+size:]); skip > 0 {
+			if skip := matchFlagTagSequence(ctx.data[offset+size:]); skip > 0 {
 				prev = r
 				offset += size + skip
 				continue
 			}
 		}
-		nextRune, nextSize := utf8.DecodeRune(data[offset+size:])
+		nextRune, nextSize := utf8.DecodeRune(ctx.data[offset+size:])
 		if nextSize == 0 {
 			nextRune = 0
 		}
-		if kind, detail := classifyStealthRune(norm, r, prev, nextRune, data, offset+size+nextSize, offset); kind != "" && !seenKind[kind] {
+		kind, detail := classifyStealthRune(ctx, r, prev, nextRune, offset)
+		if kind != "" && !seenKind[kind] {
 			seenKind[kind] = true
 			if digest == "" {
-				digest = ComputeSHA256Hex(data)
+				digest = ComputeSHA256Hex(ctx.data)
 			}
 			findings = append(findings, AgentIngressFinding{
 				RuleID:  RuleStealthUnicode,
-				File:    norm,
+				File:    ctx.norm,
 				Line:    line,
 				Summary: detail,
 				Remedy:  "strip invisible Unicode tags, BiDi overrides, zero-width characters, or variation selectors from the file",
@@ -89,35 +107,62 @@ func isFlagTagPayloadRune(r rune) bool {
 	return (r >= 0xE0030 && r <= 0xE0039) || (r >= 0xE0061 && r <= 0xE007A)
 }
 
-func classifyStealthRune(
-	norm string,
-	r rune,
-	prev rune,
-	next rune,
-	data []byte,
-	afterNext int,
-	offset int,
-) (string, string) {
+func classifyStealthRune(ctx stealthScanCtx, r, prev, next rune, offset int) (string, string) {
 	if r >= 0xE0000 && r <= 0xE007F {
 		return "unicode_tag", fmt.Sprintf("hidden Unicode Tag character U+%04X detected (Rules File Backdoor)", r)
 	}
 	if isBiDiOverrideRune(r) {
-		if isRegexSanitizerCharClassRune(norm, r, data, offset) {
+		if isBiDiSanitizerContext(ctx.norm, r, prev, next, ctx.data, offset) {
 			return "", ""
 		}
 		return "bidi_override", fmt.Sprintf("Trojan Source BiDi override rune U+%04X detected", r)
 	}
-	if isSuspiciousZeroWidthRune(norm, r, prev, next, data, afterNext, offset) {
+	if isFlaggedZeroWidth(ctx, r, prev, next, offset) {
 		return "zero_width", fmt.Sprintf("invisible zero-width rune U+%04X detected", r)
 	}
-	if isSuspiciousVariationSelector(norm, r, prev, next) {
-		return "variation_selector", fmt.Sprintf("non-emoji Unicode Variation Selector U+%04X detected (GlassWorm steganography)", r)
+	_, sz := utf8.DecodeRune(ctx.data[offset:])
+	if isGlassWormVariationRun(r, prev, ctx.data[offset+sz:]) {
+		return "variation_selector", fmt.Sprintf("non-emoji Unicode Variation Selector run starting at U+%04X detected (GlassWorm steganography)", r)
 	}
 	return "", ""
 }
 
+func isFlaggedZeroWidth(ctx stealthScanCtx, r, prev, next rune, offset int) bool {
+	if !isZeroWidthCandidate(r) {
+		return false
+	}
+	if ctx.codeOnly != nil {
+		if ctx.codeOnly[offset] == ' ' {
+			return false
+		}
+		if r == 0xFEFF && (offset == 0 || prev == '\n') {
+			return false
+		}
+		return true
+	}
+	_, sz := utf8.DecodeRune(ctx.data[offset:])
+	_, nsz := utf8.DecodeRune(ctx.data[offset+sz:])
+	return isSuspiciousZeroWidthRune(ctx.norm, r, prev, next, ctx.data, offset+sz+nsz, offset)
+}
+
+func isZeroWidthCandidate(r rune) bool {
+	switch r {
+	case 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0xFEFF:
+		return true
+	default:
+		return false
+	}
+}
+
 func isBiDiOverrideRune(r rune) bool {
 	return (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
+}
+
+func isBiDiSanitizerContext(norm string, r, prev, next rune, data []byte, offset int) bool {
+	if isRegexSanitizerCharClassRune(norm, r, data, offset) {
+		return true
+	}
+	return isApplicationSourceSanitizerScope(norm) && prev == '/' && next == '/'
 }
 
 func isNonLatinNaturalScriptRune(r rune) bool {
@@ -136,24 +181,16 @@ func isApplicationSourceSanitizerScope(norm string) bool {
 }
 
 func isSanitizerControlRune(r rune) bool {
-	if isBiDiOverrideRune(r) {
-		return true
-	}
-	switch r {
-	case 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0xFEFF:
-		return true
-	default:
-		return false
-	}
+	return isBiDiOverrideRune(r) || isZeroWidthCandidate(r)
 }
 
 func isSuspiciousZeroWidthRune(norm string, r, prev, next rune, data []byte, afterNext, offset int) bool {
-	if isRegexSanitizerCharClassRune(norm, r, data, offset) || isBenignApplicationZeroWidthContext(norm, r, prev, data, offset) {
+	if isRegexSanitizerCharClassRune(norm, r, data, offset) {
 		return false
 	}
 	switch r {
 	case 0x200B:
-		return isFlaggedZWSP(norm, prev, next, data, afterNext, offset)
+		return isFlaggedZWSP(prev, next, data[afterNext:])
 	case 0x200E, 0x200F:
 		return isSuspiciousDirectionalMark(norm, prev, next)
 	case 0x2060:
@@ -174,14 +211,11 @@ func isSuspiciousDirectionalMark(norm string, prev, next rune) bool {
 		(!isNonLatinNaturalScriptRune(prev) && !isNonLatinNaturalScriptRune(next))
 }
 
-func isFlaggedZWSP(norm string, prev, next rune, data []byte, afterNext, offset int) bool {
+func isFlaggedZWSP(prev, next rune, tail []byte) bool {
 	if prev == '*' && next == '/' {
 		return false
 	}
-	if isZWSPStripTupleLiteral(prev, next, data[afterNext:]) {
-		return false
-	}
-	return !isExplicitNamedZWSPLiteral(norm, prev, next, data, offset)
+	return !isZWSPStripTupleLiteral(prev, next, tail)
 }
 
 func isZWSPStripTupleLiteral(prev, next rune, tail []byte) bool {
@@ -194,23 +228,6 @@ func isZWSPStripTupleLiteral(prev, next rune, tail []byte) bool {
 	}
 	s = strings.TrimLeft(s[1:], " \t")
 	return strings.HasPrefix(s, `""`) || strings.HasPrefix(s, `''`)
-}
-
-func isExplicitNamedZWSPLiteral(norm string, prev, next rune, data []byte, offset int) bool {
-	if !isApplicationSourceSanitizerScope(norm) || (prev != '"' && prev != '\'') || next != prev {
-		return false
-	}
-	lineStart := strings.LastIndexByte(string(data[:offset]), '\n') + 1
-	if offset-lineStart > 160 {
-		return false
-	}
-	prefix := strings.ToLower(string(data[lineStart:offset]))
-	assignIdx := strings.LastIndexAny(prefix, "=:")
-	if assignIdx < 0 {
-		return false
-	}
-	lhs := prefix[:assignIdx]
-	return strings.Contains(lhs, "zero_width") || strings.Contains(lhs, "zerowidth") || strings.Contains(lhs, "zwsp")
 }
 
 func isRegexSanitizerCharClassRune(norm string, r rune, data []byte, offset int) bool {
@@ -226,58 +243,6 @@ func isRegexSanitizerCharClassRune(norm string, r rune, data []byte, offset int)
 		return false
 	}
 	return isInsideSanitizerRegexClass(string(data[lineStart:lineEnd]), offset-lineStart)
-}
-
-func isBenignApplicationZeroWidthContext(norm string, r, prev rune, data []byte, offset int) bool {
-	if !isApplicationSourceSanitizerScope(norm) {
-		return false
-	}
-	if r == 0xFEFF && prev == '\n' {
-		return true
-	}
-	return isSourceCommentLineOffset(norm, data, offset)
-}
-
-func isSourceCommentLineOffset(norm string, data []byte, offset int) bool {
-	lineStart := strings.LastIndexByte(string(data[:offset]), '\n') + 1
-	prefix := string(data[lineStart:offset])
-	trimmed := strings.TrimLeft(prefix, " \t")
-	if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/*") || strings.HasPrefix(trimmed, "*") {
-		return true
-	}
-	lang := workspace.LanguageByExt(norm)
-	if (lang == "python" || lang == "ruby") && strings.HasPrefix(trimmed, "#") {
-		return true
-	}
-	return hasUnquotedSlashSlashComment(prefix)
-}
-
-func hasUnquotedSlashSlashComment(prefix string) bool {
-	var quote byte
-	escaped := false
-	for i := 0; i+1 < len(prefix); i++ {
-		ch := prefix[i]
-		if quote != 0 {
-			if escaped {
-				escaped = false
-				continue
-			}
-			if ch == '\\' {
-				escaped = true
-			} else if ch == quote {
-				quote = 0
-			}
-			continue
-		}
-		if ch == '"' || ch == '\'' || ch == '`' {
-			quote = ch
-			continue
-		}
-		if ch == '/' && prefix[i+1] == '/' {
-			return true
-		}
-	}
-	return false
 }
 
 func isInsideSanitizerRegexClass(line string, col int) bool {
@@ -349,27 +314,28 @@ func isVariationSelectorRune(r rune) bool {
 	return (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF)
 }
 
-func isSuspiciousVariationSelector(norm string, r, prev, next rune) bool {
-	if !isVariationSelectorRune(r) {
+// isGlassWormVariationRun detects contiguous Variation Selector payloads capable of encoding
+// covert bytes (>=4 selectors, or >=2 selectors containing a non-emoji selector), never single VS15/VS16 runes.
+func isGlassWormVariationRun(r, prev rune, tail []byte) bool {
+	if !isVariationSelectorRune(r) || isVariationSelectorRune(prev) {
 		return false
 	}
+	runLen, nonEmoji := 1, 0
 	if r != 0xFE0E && r != 0xFE0F {
-		return true
+		nonEmoji++
 	}
-	if isVariationSelectorRune(prev) {
-		return true
+	for pos := 0; pos < len(tail) && runLen < 4; {
+		nr, sz := utf8.DecodeRune(tail[pos:])
+		if !isVariationSelectorRune(nr) {
+			break
+		}
+		runLen++
+		if nr != 0xFE0E && nr != 0xFE0F {
+			nonEmoji++
+		}
+		pos += sz
 	}
-	if isKeycapBaseASCII(prev) && next == 0x20E3 {
-		return false
-	}
-	if prev == '#' && next == '-' && (strings.HasSuffix(strings.ToLower(norm), ".md") || strings.HasSuffix(strings.ToLower(norm), ".mdx")) {
-		return false
-	}
-	return !isEmojiBaseRune(prev)
-}
-
-func isKeycapBaseASCII(r rune) bool {
-	return r == '#' || r == '*' || (r >= '0' && r <= '9')
+	return runLen >= 4 || (runLen >= 2 && nonEmoji >= 1)
 }
 
 var emojiBaseSingletons = map[rune]bool{

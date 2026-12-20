@@ -103,14 +103,16 @@ func TestASC03StealthUnicodeAndGlassWormVariationSelectors(t *testing.T) {
 	if got := ScanStealthUnicode("README.md", zwPayload); len(got) == 0 {
 		t.Fatalf("expected ASC-UNI-01 on zero-width space")
 	}
-	// GlassWorm non-emoji Variation Selectors.
+	// GlassWorm non-emoji Variation Selector runs (>=4 selectors, or >=2 with a non-emoji selector).
 	glassPayload := []byte(`const s = "` + string(rune(0xFE00)) + string(rune(0xE0100)) + `";`)
 	if got := ScanStealthUnicode("src/index.js", glassPayload); len(got) == 0 {
 		t.Fatalf("expected ASC-UNI-01 on GlassWorm Variation Selectors")
 	}
-	// Bare keycap digit + VS16 without U+20E3 must fail closed.
-	if got := ScanStealthUnicode("src/index.js", []byte("1\uFE0F")); len(got) == 0 {
-		t.Fatal("expected ASC-UNI-01 on bare ASCII digit + VS16 without keycap combiner")
+	if got := ScanStealthUnicode("src/index.js", []byte("1\uFE0F\uFE0E\uFE0F\uFE0E")); len(got) == 0 {
+		t.Fatal("expected ASC-UNI-01 on 4-selector contiguous GlassWorm Variation Selector run")
+	}
+	if got := ScanStealthUnicode("src/index.js", []byte("1\uFE0F")); len(got) != 0 {
+		t.Fatalf("expected isolated single VS16 to pass, got %+v", got)
 	}
 	// Legitimate UTR-51 emoji presentation, keycap, ZWJ, and sub-regional flag sequences must pass cleanly.
 	benign := []byte("Status: \u2139\uFE0F \u26A0\uFE0F 1\uFE0F\u20E3 \U0001F468\u200D\U0001F4BB \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F clean ASCII text\n")
@@ -122,13 +124,19 @@ func TestASC03StealthUnicodeAndGlassWormVariationSelectors(t *testing.T) {
 	if got := ScanStealthUnicode("web/i18n.js", indic); len(got) != 0 {
 		t.Fatalf("expected legitimate Indic virama ZWJ/ZWNJ to pass, got %+v", got)
 	}
-	// Legitimate 1-char ZWSP strip normalizer tuples pass, while standalone ZWSP strings stay fail-closed.
+	// ZWSP strip tuples and application source string literals pass, while live identifier smuggling fails closed.
 	normTuple := []byte("pairs = ((\"\u200B\", \"\"), ('\u200B', ''))\n")
 	if got := ScanStealthUnicode("scripts/quotes.py", normTuple); len(got) != 0 {
 		t.Fatalf("expected ZWSP strip tuple literal to pass, got %+v", got)
 	}
-	if got := ScanStealthUnicode("src/bad.js", []byte("const a = '\u200B';\n")); len(got) == 0 {
-		t.Fatal("expected standalone ZWSP string literal to fail closed")
+	if got := ScanStealthUnicode("src/ok.js", []byte("const a = '\u200B';\n")); len(got) != 0 {
+		t.Fatalf("expected ZWSP inside JS string literal to pass, got %+v", got)
+	}
+	if got := ScanStealthUnicode("src/bad.js", []byte("const is\u200BAdmin = true;\n")); len(got) == 0 {
+		t.Fatal("expected identifier-splitting ZWSP in live JS code to fail closed")
+	}
+	if got := ScanStealthUnicode("src/bad.ts", []byte("const x = `${is\u200BAdmin}`;\n")); len(got) == 0 {
+		t.Fatal("expected identifier-splitting ZWSP inside template expression to fail closed")
 	}
 	// Build output dirs and hashed Vite chunks are excluded from source Unicode scans.
 	bundleRoot := t.TempDir()
@@ -166,6 +174,50 @@ func TestASC03StealthUnicodeAndGlassWormVariationSelectors(t *testing.T) {
 	writeFixture(t, hookRoot, "scripts/check.mjs", "// A failed fetch (offline) falls back locally.\nconsole.log('ok');\n")
 	if got := ScanAgentManifests(hookRoot, nil); len(got) != 1 || !strings.HasPrefix(got[0].Summary, "unpinned repo-local '") {
 		t.Fatalf("expected repo-local hook with comment 'fetch (' demoted to advisory, got %+v", got)
+	}
+}
+
+func TestASC03Option1ApplicationLiteralsAndGlassWormRuns(t *testing.T) {
+	lifeOSSamples := []struct {
+		file string
+		body string
+	}{
+		{"UseCaseBakeoff.ts", "const s = text.replace(/^\\ufeff?---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/, \"\");\n"},
+		{"UseCaseBakeoffRaw.ts", "const s = text.replace(/^\ufeff?---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/, \"\");\n"},
+		{"GearViews.tsx", "const x = s.slice(last).replace(/^\ufe0f/, \"\");\n"},
+		{"IntentLint.ts", "const clean = text.replace(/^\ufeff/, '');\n"},
+		{"ReferenceCheck.ts", "const out = content.startsWith('\ufeff') ? content.slice(1) : content;\n"},
+		{"TextFormat.ts", "const re = String.raw`\\p{Extended_Pictographic}\ufe0f?(?:\u200d\\p{Extended_Pictographic}\ufe0f?)*`;\n"},
+		{"Width.ts", "const tok = /\\x1b\\[[0-9;]*m|[\\u{1F1E6}-\\u{1F1FF}]{2}|[\\s\\S]\ufe0f?/gu;\n"},
+		{"Badge.ts", "const b = /^([✓✗⚠])\ufe0f?/u;\n"},
+		{"EmojiCheck.ts", "if (g.includes('\ufe0f')) return 2;\n"},
+		{"ClaudeLeg.ts", "const safe = s.replace(/@/g, \"@\u200b\");\n"},
+		{"Proof.ts", "const INVISIBLE_ENTITIES: Record<string, string> = { zerowidthspace: \"\u200b\", zwnj: \"\u200c\" };\n"},
+	}
+	for _, tc := range lifeOSSamples {
+		if got := ScanStealthUnicode(tc.file, []byte(tc.body)); len(got) != 0 {
+			t.Fatalf("expected 0 ASC-UNI-01 findings for LifeOS pattern %s, got %+v", tc.file, got)
+		}
+	}
+	// Rust lifetimes must not blank subsequent lines and hide identifier-splitting ZWSP.
+	rustSrc := "fn parse<'a>(input: &'a str) -> &'a str { input }\nlet bad\u200Bident = 1;\n"
+	if got := ScanStealthUnicode("src/lib.rs", []byte(rustSrc)); len(got) == 0 {
+		t.Fatal("expected ZWSP after Rust lifetime signature to fail closed")
+	}
+	// Unicode Tags inside JS strings and BiDi overrides inside TS strings still fail closed.
+	if got := ScanStealthUnicode("src/app.ts", []byte("const s = \"ok\U000E0041\";\n")); len(got) == 0 {
+		t.Fatal("expected Unicode Tag inside JS string literal to fail closed")
+	}
+	if got := ScanStealthUnicode("upload-filter-summary.ts", []byte("const s = \"a\u202Ab\";\n")); len(got) == 0 {
+		t.Fatal("expected BiDi override U+202A inside TS string literal to fail closed")
+	}
+	// Single-rune BiDi sanitizer regex passes.
+	if got := ScanStealthUnicode("sanitize.ts", []byte("const clean = s.replace(/\u202e/g, '');\n")); len(got) != 0 {
+		t.Fatalf("expected single-rune BiDi sanitizer regex to pass, got %+v", got)
+	}
+	// 4-selector non-supplementary GlassWorm run fails closed.
+	if got := ScanStealthUnicode("src/gw.ts", []byte("const p = \"\uFE00\uFE01\uFE02\uFE03\";\n")); len(got) == 0 {
+		t.Fatal("expected 4-selector GlassWorm run to fail closed")
 	}
 }
 
@@ -349,8 +401,8 @@ func TestScanStealthUnicode_UAX31ContextRules(t *testing.T) {
 	if got := ScanStealthUnicode("src/auth.ts", []byte("const admin\u200cUser = true;\n")); len(got) != 1 {
 		t.Fatalf("expected Latin ZWNJ identifier spoof flagged, got %+v", got)
 	}
-	if got := ScanStealthUnicode("src/auth.ts", []byte("const secret\uFE0FKey = true;\n")); len(got) != 1 {
-		t.Fatalf("expected ASCII letter VS16 flagged, got %+v", got)
+	if got := ScanStealthUnicode("src/auth.ts", []byte("const secret\uFE0F\uFE0E\uFE0F\uFE0EKey = true;\n")); len(got) != 1 {
+		t.Fatalf("expected 4-selector GlassWorm run flagged, got %+v", got)
 	}
 	if got := ScanStealthUnicode("AGENTS.md", []byte("clean \U000E0061 hidden\n")); len(got) != 1 {
 		t.Fatalf("expected Unicode Tag rune flagged, got %+v", got)
@@ -379,8 +431,8 @@ func TestScanStealthUnicode_AppSourceSanitizersVsAttacks(t *testing.T) {
 			t.Fatalf("expected BiDi regex flagged in control-plane/skill file %s", path)
 		}
 	}
-	if got := ScanStealthUnicode("src/bad.js", []byte("const a = '\u200B';\n")); len(got) == 0 {
-		t.Fatal("expected opaque ZWSP const flagged")
+	if got := ScanStealthUnicode("src/bad.js", []byte("const a\u200B = 'x';\n")); len(got) == 0 {
+		t.Fatal("expected identifier-splitting ZWSP in live JS code flagged")
 	}
 	if got := ScanStealthUnicode("src/auth.ts", []byte("const r = /[a-z \u202e admin]/g;\n")); len(got) == 0 {
 		t.Fatal("expected Trojan Source with spaces/words inside regex char class flagged")
