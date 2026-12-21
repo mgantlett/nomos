@@ -163,6 +163,13 @@ type XrayDarkMatterPair struct {
 	CouplingPct int    `json:"coupling_pct"`
 }
 
+// XraySignalSample provides a bounded file-and-line sample for Scorecard tile drill-downs (#XraySignalSample).
+type XraySignalSample struct {
+	File   string `json:"file"`
+	Line   int    `json:"line,omitempty"`
+	Detail string `json:"detail"`
+}
+
 // XrayReport summarizes zero-init polyglot structural debt and hangover indicators (#XrayReport).
 type XrayReport struct {
 	ProjectName             string                             `json:"project_name"`
@@ -207,6 +214,7 @@ type XrayReport struct {
 	WireConservationDrifts  int                                `json:"wire_conservation_drifts,omitempty"`
 	ClosureRaceHazards      int                                `json:"closure_race_hazards,omitempty"`
 	MockTheaterTests        int                                `json:"mock_theater_tests,omitempty"`
+	SignalSamples           map[string][]XraySignalSample      `json:"signal_samples,omitempty"`
 	TemporalBaseRef         string                             `json:"temporal_base_ref,omitempty"`
 	DarkMatterPairs         []XrayDarkMatterPair               `json:"dark_matter_pairs,omitempty"`
 	UntypedBoundaryReads    int                                `json:"untyped_boundary_reads"`

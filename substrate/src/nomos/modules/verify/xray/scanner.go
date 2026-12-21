@@ -312,8 +312,9 @@ func finalizeScanReport(absRoot string, topLimit int, start time.Time, acc *scan
 	taxClusters := sensorsummary.ScanTaxonomyJaccardClusters(acc.nonTestSources)
 	acc.report.MagicStringGroups = len(magicClusters) + len(taxClusters)
 	applyMagicAndTaxonomyHotspots(magicClusters, taxClusters, acc.hotspotsByFile)
-	applyBoundaryDriftFindings(sensorsummary.ScanCorpusBoundaryWireDrift(acc.nonTestSources), acc.report, acc.hotspotsByFile)
-	applyPhysicsFindings(absRoot, acc.nonTestSources, acc.report, acc.hotspotsByFile)
+	boundaryFindings := sensorsummary.ScanCorpusBoundaryWireDrift(acc.nonTestSources)
+	applyBoundaryDriftFindings(boundaryFindings, acc.report, acc.hotspotsByFile)
+	physicsHits := applyPhysicsFindings(absRoot, acc.nonTestSources, acc.report, acc.hotspotsByFile)
 	sourcePaths := nonTestSourcePaths(acc.nonTestSources)
 	acc.report.InferredBoundaries = len(impact.InferCleanArchitectureBoundariesForFiles(absRoot, sourcePaths))
 	acc.report.NeverCoverage = ScanNeverCoverage(absRoot)
@@ -337,6 +338,7 @@ func finalizeScanReport(absRoot string, topLimit int, start time.Time, acc *scan
 	sort.Strings(acc.report.WrapperBurstFiles)
 	acc.report.RampSteps = buildThreeStepRamp(acc.report)
 	acc.report.Hotspots = selectTopHotspots(acc.hotspotsByFile, topLimit)
+	acc.report.SignalSamples = buildSignalSamples(acc, clones, magicClusters, boundaryFindings, physicsHits)
 	acc.report.DurationMillis = time.Since(start).Milliseconds()
 }
 

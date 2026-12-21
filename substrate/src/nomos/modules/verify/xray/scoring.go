@@ -16,6 +16,7 @@ import (
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/sensorsummary"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/xraysamples"
 )
 
 func summarizeFunctionBounds(funcs []polyast.FunctionMetric, th polyast.EngineThresholds) (int, int, int) {
@@ -160,27 +161,47 @@ func tallyFileHits[T any](
 	}
 }
 
-func applyPhysicsFindings(absRoot string, sources map[string][]byte, rep *XrayReport, hotspots map[string]*XrayHotspot) {
+func applyPhysicsFindings(
+	absRoot string,
+	sources map[string][]byte,
+	rep *XrayReport,
+	hotspots map[string]*XrayHotspot,
+) []xraysamples.CandidateHit {
 	var rules []config.ArchitectureBoundaryRule
 	if cfg, err := config.LoadConfig(filepath.Join(absRoot, constants.FileNomosYAML)); err == nil && cfg != nil {
 		rules = cfg.Governance.QualityGates.ArchitectureBoundaries
 	}
-	tallyFileHits(polyast.ScanCorpusLoopAmplifications(sources), func(f polyast.LoopAmplificationFinding) string { return f.File }, &rep.LoopAmplifications, hotspots, func(h *XrayHotspot) { h.LoopAmplifications++ })
-	tallyFileHits(polyast.ScanCorpusStateEntropy(sources), func(s polyast.StateEntropyFinding) string { return s.File }, &rep.StateEntropyTypes, hotspots, func(h *XrayHotspot) { h.StateEntropyTypes++ })
-	tallyFileHits(physast.ScanCorpusFlowCausality(sources), func(f physast.FlowCausalityFinding) string { return f.File }, &rep.FlowCausalityIssues, hotspots, func(h *XrayHotspot) { h.FlowCausalityIssues++ })
-	tallyFileHits(physast.ScanCorpusErrorConservation(sources, rules), func(e physast.ErrorConservationFinding) string { return e.File }, &rep.ErrorConservationIssues, hotspots, func(h *XrayHotspot) { h.ErrorConservationIssues++ })
+	loops := polyast.ScanCorpusLoopAmplifications(sources)
+	entropy := polyast.ScanCorpusStateEntropy(sources)
+	flow := physast.ScanCorpusFlowCausality(sources)
+	errCons := physast.ScanCorpusErrorConservation(sources, rules)
+	tallyFileHits(loops, func(f polyast.LoopAmplificationFinding) string { return f.File }, &rep.LoopAmplifications, hotspots, func(h *XrayHotspot) { h.LoopAmplifications++ })
+	tallyFileHits(entropy, func(s polyast.StateEntropyFinding) string { return s.File }, &rep.StateEntropyTypes, hotspots, func(h *XrayHotspot) { h.StateEntropyTypes++ })
+	tallyFileHits(flow, func(f physast.FlowCausalityFinding) string { return f.File }, &rep.FlowCausalityIssues, hotspots, func(h *XrayHotspot) { h.FlowCausalityIssues++ })
+	tallyFileHits(errCons, func(e physast.ErrorConservationFinding) string { return e.File }, &rep.ErrorConservationIssues, hotspots, func(h *XrayHotspot) { h.ErrorConservationIssues++ })
 	for _, hs := range hotspots {
 		hs.Reasons = appendCountReason(hs.Reasons, "loop_amplification", hs.LoopAmplifications)
 		hs.Reasons = appendCountReason(hs.Reasons, "state_entropy", hs.StateEntropyTypes)
 		hs.Reasons = appendCountReason(hs.Reasons, "flow_causality", hs.FlowCausalityIssues)
 		hs.Reasons = appendCountReason(hs.Reasons, "error_conservation", hs.ErrorConservationIssues)
 	}
-	applyStructuralAndTemporalPhysicsFindings(absRoot, sources, rep, hotspots)
-	applyInterprocPhysicsFindings(sources, rep, hotspots)
+	var hits []xraysamples.CandidateHit
+	hits = append(hits, xraysamples.ConvertLoopAmplifications(loops)...)
+	hits = append(hits, xraysamples.ConvertStateEntropy(entropy)...)
+	hits = append(hits, xraysamples.ConvertFlowCausality(flow)...)
+	hits = append(hits, xraysamples.ConvertErrorConservation(errCons)...)
+	hits = append(hits, applyStructuralAndTemporalPhysicsFindings(absRoot, sources, rep, hotspots)...)
+	return append(hits, applyInterprocPhysicsFindings(sources, rep, hotspots)...)
 }
 
-func applyStructuralAndTemporalPhysicsFindings(absRoot string, sources map[string][]byte, rep *XrayReport, hotspots map[string]*XrayHotspot) {
-	tallyFileHits(physast.ScanCorpusStabilityGradient(sources), func(sg physast.StabilityGradientFinding) string { return sg.File }, &rep.InvertedGravityImports, hotspots, func(h *XrayHotspot) { h.InvertedGravityImports++ })
+func applyStructuralAndTemporalPhysicsFindings(
+	absRoot string,
+	sources map[string][]byte,
+	rep *XrayReport,
+	hotspots map[string]*XrayHotspot,
+) []xraysamples.CandidateHit {
+	sg := physast.ScanCorpusStabilityGradient(sources)
+	tallyFileHits(sg, func(f physast.StabilityGradientFinding) string { return f.File }, &rep.InvertedGravityImports, hotspots, func(h *XrayHotspot) { h.InvertedGravityImports++ })
 	for _, dm := range physast.ScanDarkMatterCoChanges(absRoot, sources) {
 		rep.DarkMatterPairs = append(rep.DarkMatterPairs, XrayDarkMatterPair{
 			FileA:       dm.FileA,
@@ -199,9 +220,10 @@ func applyStructuralAndTemporalPhysicsFindings(absRoot string, sources map[strin
 		hs.Reasons = appendCountReason(hs.Reasons, "inverted_gravity", hs.InvertedGravityImports)
 		hs.Reasons = appendCountReason(hs.Reasons, "temporal_breaking", hs.TemporalBreakingChanges)
 	}
+	return append(xraysamples.ConvertStabilityGradients(sg), xraysamples.ConvertTemporalCompat(tempHits)...)
 }
 
-func applyInterprocPhysicsFindings(sources map[string][]byte, rep *XrayReport, hotspots map[string]*XrayHotspot) {
+func applyInterprocPhysicsFindings(sources map[string][]byte, rep *XrayReport, hotspots map[string]*XrayHotspot) []xraysamples.CandidateHit {
 	suite := interproc.ScanAll(sources)
 	fileOf := func(f interproc.Finding) string { return f.File }
 	tallyFileHits(suite.CallEffects, fileOf, &rep.TransitiveCallEffects, hotspots, func(h *XrayHotspot) { h.TransitiveCallEffects++ })
@@ -218,6 +240,7 @@ func applyInterprocPhysicsFindings(sources map[string][]byte, rep *XrayReport, h
 		hs.Reasons = appendCountReason(hs.Reasons, "closure_race_safety", hs.ClosureRaceHazards)
 		hs.Reasons = appendCountReason(hs.Reasons, "test_oracle_signal", hs.MockTheaterTests)
 	}
+	return xraysamples.ConvertInterprocSuite(suite)
 }
 
 func boundedMagicStringFaults(groups, filesScanned int) int {
