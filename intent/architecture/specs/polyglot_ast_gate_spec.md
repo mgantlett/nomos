@@ -439,6 +439,15 @@ type XrayDarkMatterPair struct {
 	CouplingPct int    `json:"coupling_pct"`
 }
 
+// XraySignalSample records a bounded file:line evidence row for scorecard tile drill-down (#XraySignalSample).
+// Samples rank files worst-first by category hit count and cap output at 20 rows per category and 3 lines per file.
+// Each row prefixes Detail with a bracketed sub-kind tag and appends "(N in file)" to a file's first row when N exceeds 1.
+type XraySignalSample struct {
+	File   string `json:"file"`
+	Line   int    `json:"line,omitempty"`
+	Detail string `json:"detail"`
+}
+
 // XrayReport summarizes zero-init polyglot structural debt and hangover indicators (#XrayReport).
 type XrayReport struct {
 	ProjectName            string                  `json:"project_name"`
@@ -484,8 +493,9 @@ type XrayReport struct {
 	RetryIdempotencyIssues  int                     `json:"retry_idempotency_issues,omitempty"`
 	WireConservationDrifts  int                     `json:"wire_conservation_drifts,omitempty"`
 	ClosureRaceHazards      int                     `json:"closure_race_hazards,omitempty"`
-	MockTheaterTests        int                     `json:"mock_theater_tests,omitempty"`
-	UntypedBoundaryReads    int                     `json:"untyped_boundary_reads"`
+	MockTheaterTests        int                           `json:"mock_theater_tests,omitempty"`
+	SignalSamples           map[string][]XraySignalSample `json:"signal_samples,omitempty"`
+	UntypedBoundaryReads    int                           `json:"untyped_boundary_reads"`
 	PhantomWireKeys        int                     `json:"phantom_wire_keys"`
 	UntrackedWorkarounds   int                     `json:"untracked_workarounds"`
 	InferredBoundaries     int                     `json:"inferred_boundaries"`
