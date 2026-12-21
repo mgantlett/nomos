@@ -2,7 +2,7 @@
   "name": "@mgantlett/nomos",
   "version": "4.50.4",
   "mcpName": "io.github.mgantlett/nomos",
-  "description": "Deterministic AST verification gates (58 checks), architectural boundary enforcement, anti-test-skipping hooks, and isolated Git worktrees for AI coding agents (Claude Code, Cursor, Codex, OpenCode).",
+  "description": "AI coding-agent guardrails & codebase X-Ray: 58 deterministic AST & architectural boundary gates, anti-test-skipping hooks, broken CLAUDE.md audit, and isolated Git worktrees for Claude Code, Cursor, Codex, and OpenCode.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -22,12 +22,15 @@
   },
   "homepage": "https://sophialabs.ca/docs/introduction",
   "keywords": [
+    "agents-md",
     "ai-agents",
     "anti-reward-hacking",
     "architectural-boundaries",
     "ast",
     "claude-code",
+    "claude-md",
     "code-quality",
+    "codebase-xray",
     "codex",
     "coding-agents",
     "cursor",
@@ -37,10 +40,14 @@
     "mcp",
     "mcp-server",
     "model-context-protocol",
+    "ollama",
     "opencode",
     "pre-commit",
     "sarif",
     "static-analysis",
-    "test-integrity"
+    "tech-debt",
+    "test-integrity",
+    "test-skipping",
+    "xray"
   ]
 }

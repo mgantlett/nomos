@@ -9,7 +9,7 @@
 [![Nomos X-Ray](https://sophialabs.ca/api/xray/badge/mgantlett/nomos.svg)](https://sophialabs.ca/mgantlett/nomos)
 [![Telemetry](.github/badges/telemetry.svg)](https://sophialabs.ca/system/analytics)
 
-**Nomos** is a single `~20 MB` static Go binary (`Apache 2.0`, `0` LLM tokens, zero cloud account) built as **5 composable Unix building blocks** between your coding agent (**Claude Code**, **Cursor**, **OpenCode**, **Codex**, **Gemini CLI**, **Antigravity**, **Windsurf**, **VS Code / Copilot**, plus Git-hook enforcement for **Aider** and any CLI agent) and Git. Use one standalone tonight (zero init required) or combine all five as your blast radius grows:
+**Nomos** is a single `~20 MB` static Go binary (`Apache 2.0`, `0` LLM tokens, zero cloud account) built as **5 composable Unix building blocks** between your coding agent (**Claude Code**, **Cursor**, **OpenCode**, **Codex**, **Gemini CLI**, **Antigravity**, **Windsurf**, **VS Code / Copilot**, plus Git-hook enforcement for **Aider** and any CLI agent) and Git. Nomos turns letting go of routine line-reading from blind faith into earned delegation - use one building block standalone tonight (zero init required) or combine all five as your blast radius grows:
 
 ```text
 You             -> Same plain-English prompts, same IDE, normal feat/* PRs (0 new commands to learn)

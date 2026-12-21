@@ -5,20 +5,23 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nomos-cli"
 version = "4.50.4"
-description = "Deterministic AST verification gates (58 checks), architectural boundary enforcement, anti-test-skipping hooks, and isolated Git worktrees for AI coding agents (Claude Code, Cursor, Codex, OpenCode)."
+description = "AI coding-agent guardrails & codebase X-Ray: 58 deterministic AST & architectural boundary gates, anti-test-skipping hooks, broken CLAUDE.md audit, and isolated Git worktrees for Claude Code, Cursor, Codex, and OpenCode."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
 dependencies = []
 authors = [{ name = "Mark Gantlett" }]
 keywords = [
+  "agents-md",
   "ai-agents",
   "agent-skills",
   "anti-reward-hacking",
   "architectural-boundaries",
   "ast",
   "claude-code",
+  "claude-md",
   "code-quality",
+  "codebase-xray",
   "codex",
   "coding-agents",
   "cursor",
@@ -28,11 +31,15 @@ keywords = [
   "mcp",
   "mcp-server",
   "model-context-protocol",
+  "ollama",
   "opencode",
   "pre-commit",
   "sarif",
   "static-analysis",
+  "tech-debt",
   "test-integrity",
+  "test-skipping",
+  "xray",
 ]
 classifiers = [
   "Development Status :: 5 - Production/Stable",

@@ -1,7 +1,7 @@
 {
   "name": "nomos-cli",
   "displayName": "Nomos - AI Coding Guardrails & Codebase X-Ray",
-  "description": "Zero-token Go guardrails between AI coding agents and Git: 58 pure-Go AST & architectural boundary gates, anti-test-skipping hooks, sub-15ms on-save radar, read-only X-Ray, and stealth Branch Guard.",
+  "description": "Zero-token Go guardrails & codebase X-Ray between AI coding agents and Git: 58 pure-Go AST & architectural boundary gates, anti-test-skipping hooks, broken CLAUDE.md path audit, sub-15ms on-save radar, and stealth Branch Guard.",
   "version": "4.50.4",
   "publisher": "sophialabs",
   "license": "Apache-2.0",
@@ -28,21 +28,28 @@
     "Other"
   ],
   "keywords": [
+    "agents-md",
     "ai-agents",
     "anti-reward-hacking",
     "architectural-boundaries",
     "ast",
     "claude-code",
+    "claude-md",
     "code-quality",
+    "codebase-xray",
     "codex",
     "cursor",
     "git-hooks",
     "git-worktree",
     "guardrails",
     "mcp",
+    "ollama",
     "opencode",
     "sarif",
-    "static-analysis"
+    "static-analysis",
+    "tech-debt",
+    "test-skipping",
+    "xray"
   ],
   "activationEvents": [
     "onStartupFinished"
