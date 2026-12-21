@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nomos-cli"
 version = "4.50.4"
-description = "Zero-dependency launcher for Nomos: Apache-2.0 static Go AST & Git execution substrate for AI coding agents (nomos xray, nomos init, nomos verify, nomos mcp)."
+description = "Deterministic AST verification gates (58 checks), architectural boundary enforcement, anti-test-skipping hooks, and isolated Git worktrees for AI coding agents (Claude Code, Cursor, Codex, OpenCode)."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
@@ -14,9 +14,12 @@ authors = [{ name = "Mark Gantlett" }]
 keywords = [
   "ai-agents",
   "agent-skills",
+  "anti-reward-hacking",
+  "architectural-boundaries",
   "ast",
   "claude-code",
   "code-quality",
+  "codex",
   "coding-agents",
   "cursor",
   "git-hooks",
@@ -25,7 +28,11 @@ keywords = [
   "mcp",
   "mcp-server",
   "model-context-protocol",
+  "opencode",
+  "pre-commit",
   "sarif",
+  "static-analysis",
+  "test-integrity",
 ]
 classifiers = [
   "Development Status :: 5 - Production/Stable",

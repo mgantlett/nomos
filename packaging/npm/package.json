@@ -2,7 +2,7 @@
   "name": "@mgantlett/nomos",
   "version": "4.50.4",
   "mcpName": "io.github.mgantlett/nomos",
-  "description": "Zero-dependency launcher for Nomos: Apache-2.0 static Go AST & Git execution substrate for AI coding agents (nomos xray, nomos init, nomos verify, nomos mcp).",
+  "description": "Deterministic AST verification gates (58 checks), architectural boundary enforcement, anti-test-skipping hooks, and isolated Git worktrees for AI coding agents (Claude Code, Cursor, Codex, OpenCode).",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -23,9 +23,13 @@
   "homepage": "https://sophialabs.ca/docs/introduction",
   "keywords": [
     "ai-agents",
+    "anti-reward-hacking",
+    "architectural-boundaries",
     "ast",
     "claude-code",
     "code-quality",
+    "codex",
+    "coding-agents",
     "cursor",
     "git-hooks",
     "git-worktree",
@@ -33,6 +37,10 @@
     "mcp",
     "mcp-server",
     "model-context-protocol",
-    "sarif"
+    "opencode",
+    "pre-commit",
+    "sarif",
+    "static-analysis",
+    "test-integrity"
   ]
 }

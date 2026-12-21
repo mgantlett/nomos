@@ -137,6 +137,7 @@ func operationalSurfaceContractCases() []repoContractCase {
 				"CGO_ENABLED=0 go install github.com/mgantlett/nomos/substrate/cmd/nomos@main",
 				"https://arxiv.org/abs/2610.32285",
 				"https://github.com/TraceLite-AI/TraceTrial-Bench",
+				"--no-verify",
 				"Receipt-Gated Episodic Memory",
 				"Apache License, Version 2.0",
 				"https://sophialabs.ca/editions",
@@ -221,6 +222,7 @@ func operationalSurfaceContractCases() []repoContractCase {
 				"npx @mgantlett/nomos xray .",
 				"https://sophialabs.ca/mcp",
 				"https://sophialabs.ca/.well-known/openapi.json",
+				"--no-verify",
 			},
 			forbid: []string{"cockpit", "npx --yes"},
 		},
@@ -232,8 +234,17 @@ func operationalSurfaceContractCases() []repoContractCase {
 				`"mcpName": "io.github.mgantlett/nomos"`,
 				`"Apache-2.0"`,
 				`"./bin/nomos-cli.mjs"`,
+				`architectural boundary`,
 			},
 			forbid: []string{"cockpit", "@sophialabs/nomos"},
+		},
+		{
+			name:    "VS Code extension manifest aligns to 58 pure-Go AST gates with zero stale 42-gate claims",
+			relPath: filepath.Join("packaging", "vscode", "package.json"),
+			mustHave: []string{
+				"58 pure-Go AST",
+			},
+			forbid: []string{"42 polyglot", "cockpit"},
 		},
 		{
 			name:    "official MCP registry server.json pairs remote HTTP, npm, and pypi stdio packages",
