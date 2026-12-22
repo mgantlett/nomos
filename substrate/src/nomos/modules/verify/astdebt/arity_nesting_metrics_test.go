@@ -80,4 +80,21 @@ func ManyParams(a, b, c, d, e, f, g, h, i int) int {
 	if ktP != 3 || ktHigh != 0 {
 		t.Fatalf("expected kotlin longArrayOf call ignored and update params=3, got maxParams=%d highArity=%d", ktP, ktHigh)
 	}
+
+	rsSrc := []byte(`
+fn walk(
+    &self,
+    taken: &mut Names,
+    written: Written<'_>,
+    label: &'static str,
+    f: &(dyn Fn(usize) -> bool + 'a),
+) {
+    let _ = (taken, written, label, f);
+}
+// trailing apostrophe: the printer's output, a, b, c, d, e, f, g, h, i
+`)
+	rsP, _, rsHigh, _ := SummarizeFileArityAndNesting("copy.rs", rsSrc, 8, 5)
+	if rsP != 4 || rsHigh != 0 {
+		t.Fatalf("expected rust lifetime signature params=4 highArity=0, got maxParams=%d highArity=%d", rsP, rsHigh)
+	}
 }

@@ -305,7 +305,7 @@ func isQuadraticLinearLine(lang, trimmed string, loopDepth int, stringVars map[s
 }
 
 func isCollectionFindCall(lang, trimmed string) bool {
-	if lang == langPython || !strings.Contains(trimmed, ".find(") || loopHeaderBraceRe.MatchString(trimmed) {
+	if lang == langPython || !strings.Contains(trimmed, ".find(") || loopHeaderBraceRe.MatchString(trimmed) || isStringIteratorFindLine(trimmed) {
 		return false
 	}
 	_, after, ok := strings.Cut(trimmed, ".find(")

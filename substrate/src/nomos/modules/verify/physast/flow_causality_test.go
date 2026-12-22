@@ -192,6 +192,17 @@ func Start() {
 	if hits := ScanCorpusFlowCausality(unsafeInnerPanic); len(hits) != 1 || hits[0].Kind != kindUnguardedAsync {
 		t.Fatalf("expected 1 unguarded_async_spawn when panic() is inside go func() closure, got %+v", hits)
 	}
+
+	nonLockSubstr := map[string][]byte{
+		"tools/paste_back.py": []byte(`
+def commands(source):
+    source = module_line_as_a_block(source)
+    return subprocess.run(["antt"])
+`),
+	}
+	if hits := ScanCorpusFlowCausality(nonLockSubstr); len(hits) != 0 {
+		t.Fatalf("expected 0 flow causality findings for module_line_as_a_block(source), got %+v", hits)
+	}
 }
 
 func loadNomosSelfGoSources(t *testing.T) map[string][]byte {

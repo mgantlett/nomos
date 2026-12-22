@@ -163,6 +163,20 @@ func TestScanCorpusLoopAmplifications_All12Languages(t *testing.T) {
 			},
 			wantKind: "quadratic_nested_scan", wantHit: true,
 		},
+		{
+			name: "clean_rust_char_contains_hashset_and_string_iter_find",
+			sources: map[string][]byte{
+				"src/elab.rs": []byte("pub fn scan(rows: &[Row], synopses: &[&str]) {\n    let seen: HashSet<&str> = HashSet::new();\n    for row in rows {\n        if row.name.contains('.') || seen.contains(row.name) {\n            continue;\n        }\n    }\n    for one in synopses {\n        let _ = one.match_indices(\" [\").find(|it| it.0 > 10);\n    }\n}\n"),
+			},
+			wantHit: false,
+		},
+		{
+			name: "rust_vec_contains_in_loop_still_flagged",
+			sources: map[string][]byte{
+				"src/vec_scan.rs": []byte("pub fn scan(rows: &[Row], items: &[usize]) {\n    for row in rows {\n        if items.contains(&row.id) {\n            continue;\n        }\n    }\n}\n"),
+			},
+			wantKind: "quadratic_nested_scan", wantHit: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -58,12 +58,14 @@ func StripGoTemplatePlaceholders(content []byte, virtualExt string) []byte {
 }
 
 var (
-	tsTypedStringVarRe    = regexp.MustCompile(`\b([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:\s*(?:string|String|str|&str|Buffer|Uint8Array|bytes)(?:\s*(?:[;,)=\n]|$))`)
+	tsTypedStringVarRe    = regexp.MustCompile(`\b([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:\s*(?:string|&?(?:mut\s+)?(?:String|str)|Buffer|Uint8Array|bytes)(?:\s*(?:[;,)=\n]|$))`)
 	goTypedStringVarRe    = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s+(?:string|\[\]byte|net\.IP|netip\.Addr)(?:\s*(?:[;,)=\n]|$))`)
 	goParsedIPVarRe       = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*(?:net\.ParseIP|netip\.ParseAddr|parseOperatorProbeIP)\s*\(`)
 	cStyleStringVarRe     = regexp.MustCompile(`\b(?:string|String|std::string)\s+([A-Za-z_][A-Za-z0-9_]*)\b`)
 	jsStringInitVarRe     = regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:String\s*\(|Buffer\.from\s*\(|['"\x60]|[^;\n]*\.(?:toLowerCase|toUpperCase|trim|trimStart|trimEnd|toString|replace|replaceAll|slice|substring|substr|subarray|join|normalize)\s*\()`)
 	jsSplitLoopVarRe      = regexp.MustCompile(`\bfor\s*\(\s*(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+of\s+[^)\n]*\.split\s*\(`)
+	setCollectionVarRe    = regexp.MustCompile(`\b(?:let\s+(?:mut\s+)?|const\s+|var\s+)([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::\s*(?:[A-Za-z0-9_]*::)*(?:Hash|BTree|Index|FxHash|AHash)?Set\b|=\s*(?:new\s+Set|(?:[A-Za-z0-9_]*::)*(?:Hash|BTree|Index|FxHash|AHash)?Set::(?:new|from|from_iter|with_capacity|default)|set)\s*\()`)
+	stringIterFindRe      = regexp.MustCompile(`\.(?:match_indices|rmatch_indices|matches|rmatches|chars|char_indices|bytes|lines|split|rsplit|split_whitespace|split_ascii_whitespace)\s*\([^)]*\)\s*\.\s*find\s*\(`)
 	linearCallWithRecvRe  = regexp.MustCompile(`([A-Za-z0-9_$]+|\))\s*\.\s*(includes|indexOf|contains|Contains)\s*\(\s*([^,)]*)`)
 	nonStringLinearCallRe = regexp.MustCompile(`\.find\s*\(|\bin_array\s*\(|\bslices\.(?:Contains|Index)\s*\(|\.include\?\s*\(`)
 	chainedStringRecvRe   = regexp.MustCompile(`(?:\.(?:toLowerCase|toUpperCase|trim|trimStart|trimEnd|toString|replace|replaceAll|slice|substring|substr|subarray|join|normalize)\s*\([^)]*\)|String\s*\([^)]*\))\s*\.\s*(?:includes|indexOf|contains|Contains)\s*\(`)
@@ -76,7 +78,7 @@ func extractStringLikeVars(bodyLines []string) map[string]bool {
 	for _, raw := range bodyLines {
 		for _, re := range []*regexp.Regexp{
 			tsTypedStringVarRe, goTypedStringVarRe, goParsedIPVarRe,
-			cStyleStringVarRe, jsStringInitVarRe, jsSplitLoopVarRe,
+			cStyleStringVarRe, jsStringInitVarRe, jsSplitLoopVarRe, setCollectionVarRe,
 		} {
 			for _, m := range re.FindAllStringSubmatch(raw, -1) {
 				if len(m) > 1 && m[1] != "" {
@@ -106,20 +108,19 @@ func isStringOrBufferLinearLine(trimmed string, stringVars map[string]bool) bool
 	return true
 }
 
+func isStringIteratorFindLine(trimmed string) bool { return stringIterFindRe.MatchString(trimmed) }
+
 func isSingleStringOrBufferCall(recv, method, firstArg string, chained bool, stringVars map[string]bool) bool {
-	if firstArg != "" && (firstArg[0] == '\'' || firstArg[0] == '"' || firstArg[0] == '`') {
+	if firstArg == "" {
+		return method == "contains" || method == "includes" || method == "indexOf" || method == "Contains"
+	}
+	if strings.IndexByte("\"'`", firstArg[0]) >= 0 || stringVars[recv] {
 		return true
 	}
-	if recv == ")" && chained {
+	if (recv == ")" && chained) || (method == "Contains" && stringVars[firstArg]) {
 		return true
 	}
-	if stringVars[recv] || (method == "Contains" && stringVars[firstArg]) {
-		return true
-	}
-	if method == "indexOf" && firstArg == "0" && isBufferLikeName(recv) {
-		return true
-	}
-	return false
+	return method == "indexOf" && firstArg == "0" && isBufferLikeName(recv)
 }
 
 func isBufferLikeName(name string) bool {

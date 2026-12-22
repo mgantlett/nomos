@@ -108,7 +108,10 @@ var unscannedCodeExtMap = map[string]string{
 	".pl": "perl", ".pm": "perl", ".r": "r", ".jl": "julia",
 	".sol": "solidity", ".vue": "vue", ".sh": "shell", ".bash": "shell",
 	".groovy": "groovy", ".ml": "ocaml", ".fs": "fsharp", ".nim": "nim",
-	".bend": "bend", ".bendx": "bend",
+	".bend":  "bend",
+	".bendx": "bend",
+	".lean":  "lean",
+	".agda":  "agda",
 }
 
 var testDirNames = map[string]bool{

@@ -390,3 +390,49 @@ export async function dispatch(items: any[]) {
 		t.Fatalf("expected SharedWriterRace flagged and DisjointFanOut exempt, got %+v", rep.ClosureRaces)
 	}
 }
+
+func TestCallEffects_NonDBPrepareExecuteExempt(t *testing.T) {
+	sources := map[string][]byte{
+		"src/elab.rs": []byte(`
+fn prepare(x: usize) -> usize { x + 1 }
+fn execute(x: usize) -> usize { prepare(x) }
+pub fn check_all(items: &[usize]) {
+    for x in items {
+        let _ = execute(*x);
+    }
+}
+`),
+		"src/db.py": []byte(`
+def run_sql(cur, uid):
+    cur.execute("SELECT 1 WHERE id=%s", (uid,))
+
+def load_one(cur, uid):
+    return run_sql(cur, uid)
+
+def load_all(cur, ids):
+    for uid in ids:
+        load_one(cur, uid)
+`),
+		"src/compiler.py": []byte(`
+def step(elab, node):
+    elab.execute(node)
+
+def run_all(elab, nodes):
+    for n in nodes:
+        step(elab, n)
+`),
+	}
+	hits := ScanCorpusCallEffects(sources)
+	var sawDB bool
+	for _, h := range hits {
+		if h.File == "src/elab.rs" || h.File == "src/compiler.py" {
+			t.Fatalf("unexpected non-DB SQL call effect: %+v", h)
+		}
+		if h.File == "src/db.py" && h.Kind == "transitive_loop_io" {
+			sawDB = true
+		}
+	}
+	if !sawDB {
+		t.Fatalf("expected transitive_loop_io for cur.execute SELECT, got %+v", hits)
+	}
+}

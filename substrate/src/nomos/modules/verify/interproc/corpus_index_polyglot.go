@@ -6,21 +6,22 @@ import (
 )
 
 var (
-	polyFuncDeclRe  = regexp.MustCompile(`^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:pub(?:\([^)]*\))?\s+|public\s+|private\s+|protected\s+|static\s+|final\s+|override\s+|suspend\s+|virtual\s+)*(?:function\s+|def\s+|fn\s+|fun\s+)([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-	polyMethodRe    = regexp.MustCompile(`^\s*(?:public|private|protected|internal|static|async|override|final)\s+[A-Za-z0-9_<>\[\]\?\.\s]+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
-	cFuncDeclRe     = regexp.MustCompile(`^\s*(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|struct\s+)*[A-Za-z_][A-Za-z0-9_:<>\*&\s]*?\s+\**([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
-	polyCallExprRe  = regexp.MustCompile(`(?:([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-	polyLoopLineRe  = regexp.MustCompile(`\b(?:for|while)\b|\.(?:forEach|map|filter|flatMap|reduce)\s*\(`)
-	polyFanOutRe    = regexp.MustCompile(`\b(?:Promise\.all|Promise\.allSettled|tokio::spawn|thread::spawn|asyncio\.gather|CompletableFuture\.runAsync|Task\.Run)\b`)
-	polyPollLoopRe  = regexp.MustCompile(`\b(?:retry|retries|attempt|backoff|deadline|ticker|poll|sleep|timeout)\b`)
-	polyLockEnterRe = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_\.]*)\.(?:lock|Lock|RLock|acquire)\s*\(|\b(?:synchronized|lock)\s*\(\s*([A-Za-z_][A-Za-z0-9_\.]+)\s*\)|\bwith\s+([A-Za-z_][A-Za-z0-9_\.]*lock[A-Za-z0-9_\.]*)\s*:`)
-	polyLockExitRe  = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_\.]*)\.(?:unlock|Unlock|RUnlock|release)\s*\(`)
-	sqlSinkRe       = regexp.MustCompile(`\b(?:Query|QueryRow|QueryContext|QueryRowContext|Exec|ExecContext|Select|execute|executemany|fetchone|fetchall|prepare)\s*\(`)
-	netSinkRe       = regexp.MustCompile(`\b(?:http\.(?:Get|Post|PostForm|Head)|(?:client|httpClient|hc)\.Do|fetch|axios\.(?:get|post|put|patch|delete)|requests\.(?:get|post|put|patch|delete)|httpx\.(?:get|post|put|delete)|reqwest::(?:get|Client)|SendAsync|HttpClient)\s*\(`)
-	diskSinkRe      = regexp.MustCompile(`\b(?:os\.(?:ReadFile|WriteFile|Open|OpenFile|Create|Stat)|fs\.(?:readFileSync|writeFileSync|readFile|writeFile|openSync)|File::open|File::create|fopen|file_get_contents|file_put_contents)\s*\(`)
-	netReadSinkRe   = regexp.MustCompile(`\b(?:http\.(?:Get|Head)|fetch|axios\.get|requests\.get|httpx\.get|reqwest::get)\s*\(`)
-	netWriteHintRe  = regexp.MustCompile(`(?i)\b(?:POST|PUT|PATCH|DELETE)\b|sendBeacon`)
-	polyEventPumpRe = regexp.MustCompile(`\b(?:while\s*\(\s*true\s*\)|while\s+True\s*:)|reader\.read\s*\(`)
+	polyFuncDeclRe      = regexp.MustCompile(`^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:pub(?:\([^)]*\))?\s+|public\s+|private\s+|protected\s+|static\s+|final\s+|override\s+|suspend\s+|virtual\s+)*(?:function\s+|def\s+|fn\s+|fun\s+)([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	polyMethodRe        = regexp.MustCompile(`^\s*(?:public|private|protected|internal|static|async|override|final)\s+[A-Za-z0-9_<>\[\]\?\.\s]+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
+	cFuncDeclRe         = regexp.MustCompile(`^\s*(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|struct\s+)*[A-Za-z_][A-Za-z0-9_:<>\*&\s]*?\s+\**([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
+	polyCallExprRe      = regexp.MustCompile(`(?:([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	polyLoopLineRe      = regexp.MustCompile(`\b(?:for|while)\b|\.(?:forEach|map|filter|flatMap|reduce)\s*\(`)
+	polyFanOutRe        = regexp.MustCompile(`\b(?:Promise\.all|Promise\.allSettled|tokio::spawn|thread::spawn|asyncio\.gather|CompletableFuture\.runAsync|Task\.Run)\b`)
+	polyPollLoopRe      = regexp.MustCompile(`\b(?:retry|retries|attempt|backoff|deadline|ticker|poll|sleep|timeout)\b`)
+	polyLockEnterRe     = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_\.]*)\.(?:lock|Lock|RLock|acquire)\s*\(|\b(?:synchronized|lock)\s*\(\s*([A-Za-z_][A-Za-z0-9_\.]+)\s*\)|\bwith\s+([A-Za-z_][A-Za-z0-9_\.]*lock[A-Za-z0-9_\.]*)\s*:`)
+	polyLockExitRe      = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_\.]*)\.(?:unlock|Unlock|RUnlock|release)\s*\(`)
+	sqlSinkRe           = regexp.MustCompile(`(?:\.|->)\s*(?:QueryRow|QueryRowContext|QueryContext|ExecContext|executemany|fetchone|fetchall)\s*\(|(?i)\b[A-Za-z0-9_$]*(?:db|tx|conn|pool|stmt|cur|cursor|sql|repo|prisma|knex|pdo|session)\s*(?:\.|->)\s*(?:Query|Exec|Select|execute|prepare|query)\s*\(`)
+	sqlRawLiteralSinkRe = regexp.MustCompile(`(?:\.|->|\b)(?:Query|Exec|Select|execute|prepare|query)\s*\(\s*["'\x60]\s*(?i:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|REPLACE|PRAGMA)\b`)
+	netSinkRe           = regexp.MustCompile(`\b(?:http\.(?:Get|Post|PostForm|Head)|(?:client|httpClient|hc)\.Do|fetch|axios\.(?:get|post|put|patch|delete)|requests\.(?:get|post|put|patch|delete)|httpx\.(?:get|post|put|delete)|reqwest::(?:get|Client)|SendAsync|HttpClient)\s*\(`)
+	diskSinkRe          = regexp.MustCompile(`\b(?:os\.(?:ReadFile|WriteFile|Open|OpenFile|Create|Stat)|fs\.(?:readFileSync|writeFileSync|readFile|writeFile|openSync)|File::open|File::create|fopen|file_get_contents|file_put_contents)\s*\(`)
+	netReadSinkRe       = regexp.MustCompile(`\b(?:http\.(?:Get|Head)|fetch|axios\.get|requests\.get|httpx\.get|reqwest::get)\s*\(`)
+	netWriteHintRe      = regexp.MustCompile(`(?i)\b(?:POST|PUT|PATCH|DELETE)\b|sendBeacon`)
+	polyEventPumpRe     = regexp.MustCompile(`\b(?:while\s*\(\s*true\s*\)|while\s+True\s*:)|reader\.read\s*\(`)
 )
 
 func indexPolyglotFileFuncs(f *IndexedFile) {
@@ -202,7 +203,7 @@ func detectPolyLineEffects(line, rawLine string) EffectMask {
 		return EffectNone
 	}
 	var eff EffectMask
-	if sqlSinkRe.MatchString(line) {
+	if sqlSinkRe.MatchString(line) || sqlRawLiteralSinkRe.MatchString(rawLine) {
 		eff |= EffectSQL
 	}
 	if netSinkRe.MatchString(line) {

@@ -184,6 +184,12 @@ func TestXrayPHPAndUnsupportedPrimaryCoverageGuard(t *testing.T) {
 	if got := workspace.UnscannedCodeExtLanguage("kernel.bendx"); got != "bend" {
 		t.Fatalf("expected .bendx unscanned language 'bend', got %q", got)
 	}
+	if got := workspace.UnscannedCodeExtLanguage("Spec.lean"); got != "lean" {
+		t.Fatalf("expected .lean unscanned language 'lean', got %q", got)
+	}
+	if got := workspace.UnscannedCodeExtLanguage("Proof.agda"); got != "agda" {
+		t.Fatalf("expected .agda unscanned language 'agda', got %q", got)
+	}
 	bendRoot := filepath.Join(t.TempDir(), "bend-cap-99")
 	writePrecisionFile(t, bendRoot, "src/main.rs", strings.Repeat("pub fn ok() -> i32 { 1 }\n", 1000))
 	writePrecisionFile(t, bendRoot, "src/kernel.bend", "def main:\n  return 1\n")

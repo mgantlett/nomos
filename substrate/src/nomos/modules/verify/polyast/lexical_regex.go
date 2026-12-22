@@ -58,28 +58,18 @@ func ExtractBalancedParenSpan(text string, openParen int) (string, int, bool) {
 		ch := text[i]
 		if quote != 0 {
 			quote, escaped = StepQuoteByte(ch, quote)
-			continue
-		}
-		if ch == '"' || ch == '\'' || ch == '`' {
+		} else if shouldStartQuote(text, i) {
 			quote = ch
-			continue
-		}
-		depth = stepParenDepth(depth, ch)
-		if ch == ')' && depth == 0 {
-			return text[openParen+1 : i], i, true
+		} else if ch == '(' {
+			depth++
+		} else if ch == ')' {
+			depth--
+			if depth == 0 {
+				return text[openParen+1 : i], i, true
+			}
 		}
 	}
 	return "", -1, false
-}
-
-func stepParenDepth(depth int, ch byte) int {
-	if ch == '(' {
-		return depth + 1
-	}
-	if ch == ')' {
-		return depth - 1
-	}
-	return depth
 }
 
 // SplitTopLevelComma splits comma-separated items outside quotes and nested (), [], {}, <> delimiters.
@@ -94,20 +84,17 @@ func SplitTopLevelComma(s string) []string {
 		ch := s[i]
 		if quote != 0 {
 			quote, escaped = StepQuoteByte(ch, quote)
-			continue
-		}
-		if ch == '"' || ch == '\'' || ch == '`' {
+		} else if shouldStartQuote(s, i) {
 			quote = ch
-			continue
-		}
-		prev := byte(0)
-		if i > 0 {
-			prev = s[i-1]
-		}
-		depth = stepNestedCommaDepth(depth, ch, prev)
-		if ch == ',' && depth == 0 {
-			parts = append(parts, s[start:i])
-			start = i + 1
+		} else {
+			prev := byte(0)
+			if i > 0 {
+				prev = s[i-1]
+			}
+			depth = stepNestedCommaDepth(depth, ch, prev)
+			if ch == ',' && depth == 0 {
+				parts, start = append(parts, s[start:i]), i+1
+			}
 		}
 	}
 	return append(parts, s[start:])
@@ -263,6 +250,32 @@ func canPrecedeRegexLiteral(prev string) bool {
 
 func isRegexFlagByte(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func shouldStartQuote(s string, i int) bool {
+	return s[i] == '"' || s[i] == '`' || (s[i] == '\'' && !isLifetimeApostrophe(s, i))
+}
+
+func isLifetimeApostrophe(s string, i int) bool {
+	if i+1 >= len(s) || (!isRegexFlagByte(s[i+1]) && s[i+1] != '_') {
+		return false
+	}
+	end := i + 2
+	for end < len(s) && isIdentContByte(s[end]) {
+		end++
+	}
+	if end < len(s) && s[end] == '\'' {
+		return false
+	}
+	if (i > 0 && (s[i-1] == '&' || s[i-1] == '<')) || (end < len(s) && s[end] == '>') {
+		return true
+	}
+	nl := strings.IndexByte(s[end:], '\n')
+	rest := s[end:]
+	if nl >= 0 {
+		rest = rest[:nl]
+	}
+	return !strings.ContainsRune(rest, '\'')
 }
 
 func isIdentContByte(b byte) bool {

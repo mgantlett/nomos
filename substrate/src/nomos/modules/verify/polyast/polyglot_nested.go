@@ -16,19 +16,14 @@ func maskNestedLines(lines []string, outerStart, outerEnd int, spans []funcSpan)
 	if outerStart > outerEnd || outerStart >= len(lines) {
 		return nil
 	}
-	if outerEnd >= len(lines) {
-		outerEnd = len(lines) - 1
-	}
+	outerEnd = min(outerEnd, len(lines)-1)
 	out := make([]string, outerEnd-outerStart+1)
 	copy(out, lines[outerStart:outerEnd+1])
 	for _, sp := range spans {
 		if sp.startIdx <= outerStart || sp.startIdx > outerEnd {
 			continue
 		}
-		innerEnd := sp.endIdx
-		if innerEnd > outerEnd {
-			innerEnd = outerEnd
-		}
+		innerEnd := min(sp.endIdx, outerEnd)
 		for idx := sp.startIdx; idx <= innerEnd; idx++ {
 			out[idx-outerStart] = ""
 		}
@@ -47,10 +42,7 @@ func effectiveFuncLOC(outer funcSpan, spans []funcSpan) int {
 		if sp.startIdx <= outer.startIdx || sp.startIdx > outer.endIdx {
 			continue
 		}
-		end := sp.endIdx
-		if end > outer.endIdx {
-			end = outer.endIdx
-		}
+		end := min(sp.endIdx, outer.endIdx)
 		for idx := sp.startIdx; idx <= end; idx++ {
 			off := idx - outer.startIdx
 			if !covered[off] {
@@ -59,11 +51,7 @@ func effectiveFuncLOC(outer funcSpan, spans []funcSpan) int {
 			}
 		}
 	}
-	eff := total - nested
-	if eff < 1 {
-		return 1
-	}
-	return eff
+	return max(1, total-nested)
 }
 
 func collapseHeaderLines(cleanLines []string, startIdx int) (string, int) {
@@ -85,10 +73,7 @@ func isCommentOrBlankHeaderLine(trimmed string) bool {
 func collectWrappedHeaderSpan(cleanLines []string, startIdx, maxJoin int) (string, int) {
 	var b strings.Builder
 	parenBalance := 0
-	limit := startIdx + maxJoin
-	if limit > len(cleanLines) {
-		limit = len(cleanLines)
-	}
+	limit := min(startIdx+maxJoin, len(cleanLines))
 	for i := startIdx; i < limit; i++ {
 		if i > startIdx {
 			b.WriteByte(' ')
