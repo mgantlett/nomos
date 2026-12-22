@@ -411,3 +411,41 @@ func TestPromoteUnblockedTasks_PromotesSatisfiedBlockedTasks(t *testing.T) {
 		t.Fatalf("expected SUB-903 still BLOCKED, got %s", got.Status)
 	}
 }
+
+func TestHydrateSyncedChoreCardIfPlaceholder(t *testing.T) {
+	rec := &task.TaskRecord{
+		Key:         "SUB-4946",
+		Title:       "Backfill structured chore metadata",
+		Description: "Atomic 1-turn chore worktree",
+	}
+	hydrateSyncedChoreCardIfPlaceholder(rec, "# Walkthrough\n- Added card hydration on 2PC sync\n", []string{"substrate/cli/cmd_task_sync.go", "substrate/cli/cmd_task_sync.go", "substrate/cli/cmd_task.go"})
+	if len(rec.ScopePaths) != 2 {
+		t.Fatalf("expected 2 deduped ScopePaths, got %v", rec.ScopePaths)
+	}
+	for _, want := range []string{"## Scope & Context", "substrate/cli/cmd_task_sync.go, substrate/cli/cmd_task.go", "## Acceptance Criteria", "- [x] Added card hydration on 2PC sync", "## Verification", "nomos verify (58/58 DoD gates passed)"} {
+		if !strings.Contains(rec.Description, want) {
+			t.Fatalf("hydrated description missing %q:\n%s", want, rec.Description)
+		}
+	}
+
+	custom := &task.TaskRecord{
+		Key:         "SUB-4947",
+		Title:       "Custom task",
+		Description: "## Scope & Context\nCustom spec\n",
+		ScopePaths:  []string{"custom.go"},
+	}
+	hydrateSyncedChoreCardIfPlaceholder(custom, "Ignored", []string{"other.go"})
+	if custom.Description != "## Scope & Context\nCustom spec\n" || len(custom.ScopePaths) != 1 || custom.ScopePaths[0] != "custom.go" {
+		t.Fatalf("expected non-placeholder card untouched, got desc=%q scope=%v", custom.Description, custom.ScopePaths)
+	}
+
+	emptyWT := &task.TaskRecord{
+		Key:         "SUB-4948",
+		Title:       "Fallback title chore",
+		Description: "Atomic 1-turn chore worktree",
+	}
+	hydrateSyncedChoreCardIfPlaceholder(emptyWT, "   \n# Heading only\n", nil)
+	if !strings.Contains(emptyWT.Description, "## Scope & Context\nFallback title chore") || !strings.Contains(emptyWT.Description, "- [x] Fallback title chore") {
+		t.Fatalf("expected fallback to Title when walkthrough and touchedFiles empty, got:\n%s", emptyWT.Description)
+	}
+}

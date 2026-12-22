@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nomos-cli"
-version = "4.50.4"
+version = "4.50.5"
 description = "AI coding-agent guardrails & codebase X-Ray: 58 deterministic AST & architectural boundary gates, anti-test-skipping hooks, broken CLAUDE.md audit, and isolated Git worktrees for Claude Code, Cursor, Codex, and OpenCode."
 readme = "README.md"
 license = "Apache-2.0"

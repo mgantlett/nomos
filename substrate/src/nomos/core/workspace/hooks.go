@@ -295,7 +295,11 @@ const PrePushHookScript = `#!/usr/bin/env bash
             saw_notes_ref=1
         fi
         if [[ "$remote_ref" == "refs/heads/main" || "$remote_ref" == "refs/heads/master" ]]; then
-            if [[ "$local_ref" != "refs/heads/main" && "$local_ref" != "refs/heads/master" && -n "$local_ref" && "$local_ref" != "(delete)" ]]; then
+            effective_local_ref="$local_ref"
+            if [[ "$effective_local_ref" == "HEAD" ]]; then
+                effective_local_ref="$(git symbolic-ref -q HEAD 2>/dev/null || echo HEAD)"
+            fi
+            if [[ "$effective_local_ref" != "refs/heads/main" && "$effective_local_ref" != "refs/heads/master" && "$effective_local_ref" != refs/heads/release/* && -n "$effective_local_ref" && "$effective_local_ref" != "(delete)" ]]; then
                 echo -e "\n\e[31m🚨 Push Blocked: Cannot push non-trunk branch ($local_ref) directly to remote trunk ($remote_ref) (Law 3).\e[0m"
                 echo -e "You must merge via 'nomos task sync' 2PC protocol first.\n"
                 exit 1

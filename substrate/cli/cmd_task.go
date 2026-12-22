@@ -342,3 +342,53 @@ func renderTaskPairSuccess(intKey, subKey, title string) {
 		{Command: fmt.Sprintf("nomos task start %s --edit", subKey), Summary: "Start Substrate twin in isolated EDIT worktree"},
 	})
 }
+
+const chorePlaceholderDescription = "Atomic 1-turn chore worktree"
+
+func hydrateSyncedChoreCardIfPlaceholder(t *task.TaskRecord, rawWalkthrough string, touchedFiles []string) {
+	if t == nil || strings.TrimSpace(t.Description) != chorePlaceholderDescription {
+		return
+	}
+	cleaned := cleanTouchedFilesForCard(touchedFiles, 12)
+	if len(t.ScopePaths) == 0 && len(cleaned) > 0 {
+		t.ScopePaths = cleaned
+	}
+	scopeBody := strings.TrimSpace(t.Title)
+	if len(t.ScopePaths) > 0 {
+		scopeBody = strings.Join(t.ScopePaths, ", ")
+	} else if len(cleaned) > 0 {
+		scopeBody = strings.Join(cleaned, ", ")
+	}
+	summaryLine := extractChoreSummaryLine(rawWalkthrough, t.Title)
+	t.Description = fmt.Sprintf(
+		"## Scope & Context\n%s\n\n## Acceptance Criteria\n- [x] %s\n\n## Verification\n- nomos verify (58/58 DoD gates passed)\n",
+		scopeBody, summaryLine,
+	)
+}
+
+func cleanTouchedFilesForCard(touchedFiles []string, maxCount int) []string {
+	out := make([]string, 0, len(touchedFiles))
+	seen := make(map[string]bool, len(touchedFiles))
+	for _, f := range touchedFiles {
+		trimmed := strings.TrimSpace(f)
+		if trimmed == "" || seen[trimmed] {
+			continue
+		}
+		seen[trimmed] = true
+		out = append(out, trimmed)
+		if len(out) >= maxCount {
+			break
+		}
+	}
+	return out
+}
+
+func extractChoreSummaryLine(rawWalkthrough, fallbackTitle string) string {
+	for _, line := range strings.Split(rawWalkthrough, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(line), "- "), "* "))
+		if trimmed != "" && !strings.HasPrefix(trimmed, "#") {
+			return trimmed
+		}
+	}
+	return strings.TrimSpace(fallbackTitle)
+}

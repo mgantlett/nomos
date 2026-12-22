@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [v4.50.5] - 2026-12-22
+
+> Brings polyglot X-Ray precision fixes, bounded worst-first file:line scorecard samples, registry discovery metadata, and structured chore card hydration to the `v4.50.x` maintenance line.
+
+### Verification & X-Ray
+- **Worst-first diversified `signal_samples` in X-Ray** - Emits bounded `file:line` sample citations across scorecard categories so reviewers jump directly to the highest-severity findings (`INT-2806`, `SUB-4874`).
+- **Polyglot SQL, lock, loop, and lifetime hardening** - Tightens false-positive suppression across SQL builders, lock lifetimes, loop heuristics, and multiline string-iterator `.find()` chains (`SUB-4949`, `SUB-4953`).
+- **Rust RAII `MutexGuard`, non-HTTP fetch, and `Option` combinator precision** - Avoids flagging scoped Rust `MutexGuard` drops, non-HTTP helper calls, and safe `Option` combinators during `nomos verify` and `nomos xray` (`SUB-4955`).
+
+### CLI, Governance & Packaging
+- **Structured chore task cards on 2PC sync** - Backfills `## Scope & Context`, `## Acceptance Criteria`, and `## Verification` sections onto placeholder chore task cards when `nomos task sync` completes (`SUB-4946`).
+- **Release maintenance branch push guard** - Resolves symbolic `HEAD` for `release/*` maintenance branches inside the `pre-push` trunk guard while continuing to block direct feature-branch pushes to `main` (`SUB-4946`).
+- **Registry discovery & README clarity** - Refreshes symptom keywords, earned-delegation README framing, and VS Code 58-gate metadata across npm, PyPI, AUR, and MCP registry manifests (`SUB-4877`, `SUB-4882`).
+
+---
+
 ## [v4.50.4] - 2026-12-20
 
 > Eliminates Unicode supply-chain false positives on legitimate text sanitizers, sharpens Rust workspace X-Ray accuracy, and speeds up cross-file verification.

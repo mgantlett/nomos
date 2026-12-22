@@ -142,6 +142,7 @@ func completeSyncedTaskMetadata(mgr *workspace.Manager, store task.TaskStore, t 
 	now := time.Now().UTC().Format(time.RFC3339)
 	t.Status = task.StatusDone
 	t.CompletedAt = &now
+	hydrateSyncedChoreCardIfPlaceholder(t, rawWalkthrough, touchedFiles)
 	if err := store.UpdateTask(*t); err != nil {
 		rollbackTrunkMergeOnDBError(mgr.RepoRoot, preMergeSHA)
 		return err

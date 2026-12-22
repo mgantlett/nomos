@@ -380,3 +380,37 @@ func TestPrePushHookScript_AutoSyncsReleaseNotesOnExplicitMainPush(t *testing.T)
 		t.Fatalf("expected remote refs/notes/nomos/releases on %s, err=%v out=%q", headSHA, nErr, string(noteOut))
 	}
 }
+
+func TestPrePushHookScript_AllowsReleaseBranchToMainAndBlocksFeatureBranch(t *testing.T) {
+	remoteBare := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := SafeGitCommand(t.TempDir(), "init", "--bare", remoteBare).CombinedOutput(); err != nil {
+		t.Fatalf("bare init failed: %v\n%s", err, string(out))
+	}
+	repoDir := InitHermeticGitRepo(t)
+	if out, err := SafeGitCommand(repoDir, "remote", "add", "origin", remoteBare).CombinedOutput(); err != nil {
+		t.Fatalf("remote add failed: %v\n%s", err, string(out))
+	}
+	if err := InstallHooks(repoDir); err != nil {
+		t.Fatalf("InstallHooks failed: %v", err)
+	}
+	minBin := buildMinimalHookToolBin(t)
+	baseEnv := append(SanitizedGitEnv(), "PATH="+minBin, "HOME="+t.TempDir(), "NOMOS_SKIP_NOTES_SYNC=1")
+
+	if out, err := SafeGitCommand(repoDir, "checkout", "-b", "feat/blocked").CombinedOutput(); err != nil {
+		t.Fatalf("checkout feat/blocked: %v (%s)", err, string(out))
+	}
+	featCmd := SafeGitCommand(repoDir, "push", "origin", "HEAD:refs/heads/main")
+	featCmd.Env = baseEnv
+	if out, err := featCmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "Cannot push non-trunk branch") {
+		t.Fatalf("expected feature branch push to main blocked, got err=%v out=%s", err, string(out))
+	}
+
+	if out, err := SafeGitCommand(repoDir, "checkout", "-b", "release/v4.50.x").CombinedOutput(); err != nil {
+		t.Fatalf("checkout release/v4.50.x: %v (%s)", err, string(out))
+	}
+	relCmd := SafeGitCommand(repoDir, "push", "origin", "HEAD:refs/heads/main")
+	relCmd.Env = baseEnv
+	if out, err := relCmd.CombinedOutput(); err != nil {
+		t.Fatalf("expected release/v4.50.x push to main allowed, got err=%v out=%s", err, string(out))
+	}
+}
