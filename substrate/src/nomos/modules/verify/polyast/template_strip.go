@@ -9,18 +9,15 @@ import (
 )
 
 var (
-	embeddedTmplMapping = map[string]struct {
-		lang string
-		ext  string
-	}{
-		".ts.tmpl":  {lang: langTypeScript, ext: ".ts"},
-		".tsx.tmpl": {lang: langTypeScript, ext: ".tsx"},
-		".js.tmpl":  {lang: langTypeScript, ext: ".js"},
-		".jsx.tmpl": {lang: langTypeScript, ext: ".jsx"},
-		".mjs.tmpl": {lang: langTypeScript, ext: ".mjs"},
-		".cjs.tmpl": {lang: langTypeScript, ext: ".cjs"},
-		".py.tmpl":  {lang: langPython, ext: ".py"},
-		".sh.tmpl":  {lang: "shell", ext: ".sh"},
+	embeddedTmplMapping = map[string][2]string{
+		".ts.tmpl":  {langTypeScript, ".ts"},
+		".tsx.tmpl": {langTypeScript, ".tsx"},
+		".js.tmpl":  {langTypeScript, ".js"},
+		".jsx.tmpl": {langTypeScript, ".jsx"},
+		".mjs.tmpl": {langTypeScript, ".mjs"},
+		".cjs.tmpl": {langTypeScript, ".cjs"},
+		".py.tmpl":  {langPython, ".py"},
+		".sh.tmpl":  {"shell", ".sh"},
 	}
 	goTemplateTagRe = regexp.MustCompile(`\{\{-?[\s\S]*?-?\}\}`)
 )
@@ -30,7 +27,7 @@ func ResolveEmbeddedTemplateLanguage(filePath string) (string, string, bool) {
 	lower := strings.ToLower(strings.TrimSpace(filePath))
 	for suffix, spec := range embeddedTmplMapping {
 		if strings.HasSuffix(lower, suffix) {
-			return spec.lang, spec.ext, true
+			return spec[0], spec[1], true
 		}
 	}
 	return "", "", false
@@ -76,10 +73,7 @@ var (
 func extractStringLikeVars(bodyLines []string) map[string]bool {
 	vars := make(map[string]bool)
 	for _, raw := range bodyLines {
-		for _, re := range []*regexp.Regexp{
-			tsTypedStringVarRe, goTypedStringVarRe, goParsedIPVarRe,
-			cStyleStringVarRe, jsStringInitVarRe, jsSplitLoopVarRe, setCollectionVarRe,
-		} {
+		for _, re := range []*regexp.Regexp{tsTypedStringVarRe, goTypedStringVarRe, goParsedIPVarRe, cStyleStringVarRe, jsStringInitVarRe, jsSplitLoopVarRe, setCollectionVarRe} {
 			for _, m := range re.FindAllStringSubmatch(raw, -1) {
 				if len(m) > 1 && m[1] != "" {
 					vars[m[1]] = true
@@ -109,6 +103,13 @@ func isStringOrBufferLinearLine(trimmed string, stringVars map[string]bool) bool
 }
 
 func isStringIteratorFindLine(trimmed string) bool { return stringIterFindRe.MatchString(trimmed) }
+
+func joinChainedDotLine(bodyLines []string, idx int, trimmed string) string {
+	if idx > 0 && strings.HasPrefix(trimmed, ".") {
+		return strings.TrimSpace(bodyLines[idx-1]) + trimmed
+	}
+	return trimmed
+}
 
 func isSingleStringOrBufferCall(recv, method, firstArg string, chained bool, stringVars map[string]bool) bool {
 	if firstArg == "" {

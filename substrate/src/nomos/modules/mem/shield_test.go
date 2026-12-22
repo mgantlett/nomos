@@ -13,7 +13,7 @@ func TestShieldEvents_RecordSummaryAndBranchWatermark(t *testing.T) {
 	homeDir := t.TempDir()
 	dbPath := filepath.Join(homeDir, "mneme.db")
 	t.Setenv("NOMOS_HOME", homeDir)
-	t.Setenv("NOMOS_MNEME_DB_PATH", dbPath)
+	t.Setenv("NOMOS_MNEME_DB", dbPath)
 
 	repoA := filepath.Join(t.TempDir(), "alpha-app")
 	repoB := filepath.Join(t.TempDir(), "beta-app")
@@ -89,7 +89,7 @@ func TestShieldEvents_30DayWindowDeflectionsAndClassifier(t *testing.T) {
 	homeDir := t.TempDir()
 	dbPath := filepath.Join(homeDir, "mneme.db")
 	t.Setenv("NOMOS_HOME", homeDir)
-	t.Setenv("NOMOS_MNEME_DB_PATH", dbPath)
+	t.Setenv("NOMOS_MNEME_DB", dbPath)
 
 	repoDir := filepath.Join(t.TempDir(), "gamma-app")
 	if err := os.MkdirAll(repoDir, 0755); err != nil {
@@ -126,7 +126,7 @@ func TestShieldEvents_AgentAttributionAndBreakdown(t *testing.T) {
 	homeDir := t.TempDir()
 	dbPath := filepath.Join(homeDir, "mneme.db")
 	t.Setenv("NOMOS_HOME", homeDir)
-	t.Setenv("NOMOS_MNEME_DB_PATH", dbPath)
+	t.Setenv("NOMOS_MNEME_DB", dbPath)
 	t.Setenv("NOMOS_AGENT_VENDOR", "Claude Code")
 
 	if got := ResolveAmbientAgentVendor(); got != AgentVendorClaude {
@@ -168,7 +168,7 @@ func TestShieldEvents_RecordBatchMultiRow(t *testing.T) {
 	homeDir := t.TempDir()
 	dbPath := filepath.Join(homeDir, "mneme.db")
 	t.Setenv("NOMOS_HOME", homeDir)
-	t.Setenv("NOMOS_MNEME_DB_PATH", dbPath)
+	t.Setenv("NOMOS_MNEME_DB", dbPath)
 	t.Setenv("NOMOS_AGENT_VENDOR", "AGY-IDE")
 
 	repoDir := filepath.Join(t.TempDir(), "batch-app")

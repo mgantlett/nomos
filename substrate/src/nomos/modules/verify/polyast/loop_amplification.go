@@ -245,7 +245,7 @@ func analyzeFunctionLoopBody(rel, lang, name string, startLine int, bodyLines []
 		}
 		inAsync := fanout.step(lang, trimmed, prevBrace, braceDepth)
 		if len(loopStack) > 0 || funcLoopCallRe.MatchString(trimmed) {
-			recordLoopLineFindings(info, loopLineInput{startLine + idx, len(loopStack), trimmed, sinks, calls, inAsync}, stringVars)
+			recordLoopLineFindings(info, loopLineInput{startLine + idx, len(loopStack), joinChainedDotLine(bodyLines, idx, trimmed), sinks, calls, inAsync}, stringVars)
 		}
 	}
 	return info

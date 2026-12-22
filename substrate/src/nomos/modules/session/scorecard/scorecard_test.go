@@ -35,7 +35,7 @@ func writeLedgerRecordFixture(t *testing.T, ledgerDir, name string, rec session.
 func TestBuildRepoScorecard_MultiAgentYieldShimsAndRenderers(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("NOMOS_HOME", homeDir)
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(homeDir, "mneme.db"))
+	t.Setenv("NOMOS_MNEME_DB", filepath.Join(homeDir, "mneme.db"))
 
 	repoDir := filepath.Join(t.TempDir(), "bakeoff-repo")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {

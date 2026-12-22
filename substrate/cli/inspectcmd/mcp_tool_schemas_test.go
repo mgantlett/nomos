@@ -30,7 +30,7 @@ func TestReadOnlyTools_TDQSCompletenessAndDisambiguation(t *testing.T) {
 	}
 
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 	repoDir := seedTestMCPRepo(t)
 	resps := runMCPSession(t, []string{
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nomos_verify_impact","arguments":{"dir":` + marshalJSONStr(t, repoDir) + `}}}`,

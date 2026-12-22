@@ -16,7 +16,7 @@ import (
 func seedBranchStatusRepo(t *testing.T, strict bool, stealth bool, withCI bool) string {
 	t.Helper()
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	repo := workspace.InitHermeticGitRepo(t)
 	strictVal := "false"
@@ -134,7 +134,7 @@ func TestBranchGuardStatus_ShieldScorecardAndFourRungLadder(t *testing.T) {
 
 func TestWorktreeStatus_PopulatesAndRendersShieldScoreAndDeflections(t *testing.T) {
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	wtRepo := workspace.InitHermeticGitRepo(t)
 	cfg := "project: wt-status-demo\ndefault_branch: main\ngovernance:\n  boundary:\n    enforce: true\n    isolation_mode: \"worktrees\"\n"
@@ -169,7 +169,7 @@ func TestWorktreeStatus_PopulatesAndRendersShieldScoreAndDeflections(t *testing.
 // @verifies TC-STATUS-BG-04
 func TestStatusCmd_ShieldBadgeMarkdownSVGAndFlagValidation(t *testing.T) {
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	wtRepo := workspace.InitHermeticGitRepo(t)
 	cfg := "project: badge-demo\ndefault_branch: main\ngovernance:\n  boundary:\n    enforce: true\n    isolation_mode: \"worktrees\"\n"
@@ -212,7 +212,7 @@ func TestStatusCmd_ShieldBadgeMarkdownSVGAndFlagValidation(t *testing.T) {
 // @verifies TC-SHADOW-03
 func TestShadowModeStatus_Renders7DayBleedRateDigestAndGraduationAction(t *testing.T) {
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	repo := workspace.InitHermeticGitRepo(t)
 	cfg := "project: shadow-status-demo\ndefault_branch: main\ngovernance:\n  boundary:\n    enforce: true\n    isolation_mode: \"branch\"\n    shadow_mode: true\n"

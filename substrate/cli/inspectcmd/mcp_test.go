@@ -65,7 +65,7 @@ func decodeToolResult(t *testing.T, resp MCPResponse) MCPToolResult {
 func TestMCPStdioLifecycleAndReadOnlyTools(t *testing.T) {
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
 	mnemePath := filepath.Join(t.TempDir(), constants.FileMnemeDB)
-	t.Setenv("NOMOS_MNEME_DB_PATH", mnemePath)
+	t.Setenv(constants.EnvNomosBrainDB, mnemePath)
 	repoDir := seedTestMCPRepo(t)
 
 	// Seed one Mneme entry so nomos_mem_recall returns structured records.
@@ -136,7 +136,7 @@ func assertToolCallOutputs(t *testing.T, toolResps []MCPResponse, repoDir string
 // @verifies TC-MCP-01
 func TestMCPRejectsMutatingToolsUnknownMethodsAndMalformedJSON(t *testing.T) {
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), "nonexistent.db"))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), "nonexistent.db"))
 
 	frames := []string{
 		`{not-valid-json`,

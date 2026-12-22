@@ -14,7 +14,7 @@ import (
 
 func TestMemSaveAndRecallJSON(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "mneme_cli.db")
-	t.Setenv("NOMOS_MNEME_DB_PATH", dbPath)
+	t.Setenv("NOMOS_MNEME_DB", dbPath)
 
 	store, err := mem.NewStore(dbPath)
 	if err != nil {

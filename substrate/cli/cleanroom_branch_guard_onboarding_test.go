@@ -76,7 +76,7 @@ func assertHookJSONDecision(t *testing.T, raw, wantDecision string) {
 // @verifies TC-INIT-06
 func TestCleanroomBranchGuardOnboarding_StealthAutoBaselineAndCycle(t *testing.T) {
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 	t.Setenv("NOMOS_IN_TOOLCHAIN_GATE", "")
 	t.Setenv("PATH", t.TempDir()+string(os.PathListSeparator)+os.Getenv("PATH"))
 
@@ -238,6 +238,7 @@ func assertPostCommitDistillAndZeroDrift(t *testing.T, repoDir string) {
 // @verifies TC-INIT-07
 func TestCleanroomBranchGuardOnboarding_StrictAndWorktreesOverrides(t *testing.T) {
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 	t.Setenv("NOMOS_IN_TOOLCHAIN_GATE", "")
 
 	strictDir, strictHead := seedLegacyBranchGuardRepo(t)
@@ -317,7 +318,8 @@ func TestRootCmd_TwoTierHelpAndHelpAgentSurface(t *testing.T) {
 // @verifies TC-STATUS-BG-03
 func TestZeroInitStatusAndNonWorktreeTaskHint(t *testing.T) {
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv("NOMOS_IN_TOOLCHAIN_GATE", "")
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)
 	t.Setenv("USERPROFILE", tmpHome)
@@ -403,7 +405,7 @@ func TestZeroInitStatusAndNonWorktreeTaskHint(t *testing.T) {
 // @verifies TC-STATUS-BG-02
 func TestCleanroomBranchGuardOnboarding_RatchetScratchStrictPromotionAndReceipts(t *testing.T) {
 	t.Setenv(constants.EnvNomosHome, t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 	t.Setenv("NOMOS_IN_TOOLCHAIN_GATE", "")
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)

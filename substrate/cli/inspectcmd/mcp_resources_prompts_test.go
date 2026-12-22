@@ -42,7 +42,7 @@ func TestExecCapabilitiesTool_ResolvesContractSliceInDir(t *testing.T) {
 // @verifies TC-MCP-04
 func TestMCPShieldResourceAndStatusSchema(t *testing.T) {
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	repoDir := workspace.InitHermeticGitRepo(t)
 	mem.RecordShieldEvent(repoDir, mem.ShieldCategoryAntiCheat, "AntiShimGate", "feat/mcp", "stub")

@@ -50,7 +50,7 @@ func TestClassifyVerifyShieldCategory(t *testing.T) {
 	}
 	homeDir := t.TempDir()
 	t.Setenv("NOMOS_HOME", homeDir)
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(homeDir, "mneme.db"))
+	t.Setenv("NOMOS_MNEME_DB", filepath.Join(homeDir, "mneme.db"))
 
 	RecordFailedReportShieldEvents("", "", nil)
 	repoDir := t.TempDir()

@@ -76,7 +76,7 @@ func TestBuildPRProofReceipt_MatchesPkgReceiptVerifyParity(t *testing.T) {
 // @verifies TC-PR-06
 func TestBuildPRProofReceipt_PreReviewCatchesAndVerifyParity(t *testing.T) {
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	repoDir := workspace.InitHermeticGitRepo(t)
 	if out, err := workspace.SafeGitCommand(repoDir, "checkout", "-b", "feature/SUB-77").CombinedOutput(); err != nil {
@@ -114,7 +114,7 @@ func TestBuildPRProofReceipt_PreReviewCatchesAndVerifyParity(t *testing.T) {
 // @verifies TC-SYNC-028
 func TestBuildPRProofReceipt_StatelessGitNotesPreReviewCatchesFallback(t *testing.T) {
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	repoDir := workspace.InitHermeticGitRepo(t)
 	if out, err := workspace.SafeGitCommand(repoDir, "checkout", "-b", "feature/SUB-88").CombinedOutput(); err != nil {

@@ -98,7 +98,7 @@ func TestSessionCmd_ListAndVisualAndShow(t *testing.T) {
 func TestSessionScorecardCmd_TerminalJSONSVGAndFlagValidation(t *testing.T) {
 	nomosHome := t.TempDir()
 	t.Setenv("NOMOS_HOME", nomosHome)
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(nomosHome, "mneme.db"))
+	t.Setenv("NOMOS_MNEME_DB", filepath.Join(nomosHome, "mneme.db"))
 
 	repoDir := filepath.Join(t.TempDir(), "cli-score-repo")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {

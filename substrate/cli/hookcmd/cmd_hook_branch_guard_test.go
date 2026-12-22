@@ -16,7 +16,7 @@ import (
 func setupBranchGuardTestRepo(t *testing.T) string {
 	t.Helper()
 	t.Setenv("NOMOS_HOME", t.TempDir())
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(t.TempDir(), constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(t.TempDir(), constants.FileMnemeDB))
 
 	repoDir := workspace.InitHermeticGitRepo(t)
 	cfgYAML := "project: bg-demo\ndefault_branch: main\ngovernance:\n  boundary:\n    enforce: true\n    isolation_mode: branch\n  quality_gates:\n    strict_mode: false\n"
@@ -199,7 +199,7 @@ func TestResolveBranchGuardContext_FastPathAndGitfileWorktree(t *testing.T) {
 func TestShadowMode_NonBlockingCounterfactualHooksAndFailClosedTamperGuard(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NOMOS_HOME", home)
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(home, constants.FileMnemeDB))
+	t.Setenv(constants.EnvNomosBrainDB, filepath.Join(home, constants.FileMnemeDB))
 
 	repoDir := workspace.InitHermeticGitRepo(t)
 	cfg := "project: shadow-demo\ndefault_branch: main\ngovernance:\n  boundary:\n    enforce: true\n    isolation_mode: \"branch\"\n    shadow_mode: true\n"

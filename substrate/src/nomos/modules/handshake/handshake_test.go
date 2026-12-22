@@ -234,7 +234,7 @@ func TestSynthesizeDynamicHandshake_ActiveWorktrees(t *testing.T) {
 func TestSynthesizeDynamicHandshake_ShieldSummary(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NOMOS_HOME", home)
-	t.Setenv("NOMOS_MNEME_DB_PATH", filepath.Join(home, "mneme.db"))
+	t.Setenv("NOMOS_MNEME_DB", filepath.Join(home, "mneme.db"))
 
 	repoDir := filepath.Join(t.TempDir(), "shield-handshake-repo")
 	if err := os.MkdirAll(repoDir, 0755); err != nil {
