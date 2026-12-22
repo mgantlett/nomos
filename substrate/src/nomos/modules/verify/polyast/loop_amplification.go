@@ -43,7 +43,7 @@ const maxLoopCallHops = 4
 var (
 	loopSinkRules = []loopSinkRule{
 		{kind: "regex_in_loop", re: regexp.MustCompile(`\b(?:regexp\.(?:Must)?Compile|new\s+RegExp|re\.compile|Regex::new|Pattern\.compile|new\s+Regex|Regexp\.new)\s*\(`)},
-		{kind: "http_in_loop", re: regexp.MustCompile(`\b(?:http\.(?:Get|Post|Head|NewRequest(?:WithContext)?)|axios\.(?:get|post|put|delete)|requests\.(?:get|post|put|delete)|urllib\.request\.urlopen|reqwest::(?:blocking::)?get|curl_exec|Net::HTTP\.get)\s*\(|\bfetch\s*\(`)},
+		{kind: "http_in_loop", re: regexp.MustCompile(`\b(?:http\.(?:Get|Post|Head|NewRequest(?:WithContext)?)|axios\.(?:get|post|put|delete)|requests\.(?:get|post|put|delete)|urllib\.request\.urlopen|reqwest::(?:blocking::)?get|curl_exec|Net::HTTP\.get|(?:window|globalThis)\.fetch)\s*\(`)},
 		{kind: "sql_in_loop", re: regexp.MustCompile(`(?:\.(?:QueryRow(?:Context)?|Query(?:Context)?|findUnique|findFirst|find_by)\s*\(\s*[^)\s]|(?:cursor\.execute|session\.query|->query)\s*\()`)},
 	}
 	loopHeaderBraceRe   = regexp.MustCompile(`^\s*(?:for|while|foreach)\b`)
@@ -234,7 +234,7 @@ func analyzeFunctionLoopBody(rel, lang, name string, startLine int, bodyLines []
 		if memoDepth == 0 && inMemo && strings.Count(trimmed, "{") > strings.Count(trimmed, "}") {
 			memoDepth = braceDepth + 1
 		}
-		sinks := detectDirectLoopSinks(trimmed, inMemo)
+		sinks := detectDirectLoopSinks(lang, trimmed, inMemo)
 		appendUniqueStrings(&info.directSinks, sinkSet, sinks)
 		calls := extractLineCallees(trimmed, name)
 		appendUniqueStrings(&info.callees, calleeSet, calls)
@@ -244,7 +244,7 @@ func analyzeFunctionLoopBody(rel, lang, name string, startLine int, bodyLines []
 			memoDepth = 0
 		}
 		inAsync := fanout.step(lang, trimmed, prevBrace, braceDepth)
-		if len(loopStack) > 0 || funcLoopCallRe.MatchString(trimmed) {
+		if len(loopStack) > 0 || isFuncLoopCall(lang, trimmed) {
 			recordLoopLineFindings(info, loopLineInput{startLine + idx, len(loopStack), joinChainedDotLine(bodyLines, idx, trimmed), sinks, calls, inAsync}, stringVars)
 		}
 	}
@@ -295,7 +295,7 @@ func isQuadraticLinearLine(lang, trimmed string, loopDepth int, stringVars map[s
 		return false
 	}
 	hasLinear := linearLookupRe.MatchString(trimmed) || isCollectionFindCall(lang, trimmed)
-	if (funcLoopCallRe.MatchString(trimmed) && hasLinear) || (pyListCompInRe.MatchString(trimmed) && loopDepth >= 1) {
+	if (isFuncLoopCall(lang, trimmed) && hasLinear) || (pyListCompInRe.MatchString(trimmed) && loopDepth >= 1) {
 		return true
 	}
 	if loopDepth < 1 || !hasLinear {
@@ -305,7 +305,7 @@ func isQuadraticLinearLine(lang, trimmed string, loopDepth int, stringVars map[s
 }
 
 func isCollectionFindCall(lang, trimmed string) bool {
-	if lang == langPython || !strings.Contains(trimmed, ".find(") || loopHeaderBraceRe.MatchString(trimmed) || isStringIteratorFindLine(trimmed) {
+	if lang == langPython || !strings.Contains(trimmed, ".find(") || loopHeaderBraceRe.MatchString(trimmed) || stringIterFindRe.MatchString(trimmed) {
 		return false
 	}
 	_, after, ok := strings.Cut(trimmed, ".find(")
@@ -356,13 +356,16 @@ func stepBraceLoopScope(trimmed string, stack []int, braceDepth int) ([]int, int
 	return stack, braceDepth
 }
 
-func detectDirectLoopSinks(line string, inMemo bool) []string {
+func detectDirectLoopSinks(lang, line string, inMemo bool) []string {
 	if strings.IndexByte(line, '(') < 0 {
 		return nil
 	}
 	var hits []string
 	for _, rule := range loopSinkRules {
-		if (!inMemo || rule.kind != "regex_in_loop") && rule.re.MatchString(line) {
+		if inMemo && rule.kind == "regex_in_loop" {
+			continue
+		}
+		if rule.re.MatchString(line) || (rule.kind == "http_in_loop" && isBareHTTPFetchLine(lang, line)) {
 			hits = append(hits, rule.kind)
 		}
 	}

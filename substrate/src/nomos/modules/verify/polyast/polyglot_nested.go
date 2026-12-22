@@ -3,13 +3,9 @@ package polyast
 import "strings"
 
 type funcSpan struct {
-	name       string
-	startIdx   int
-	headerEnd  int
-	endIdx     int
-	bodyLine   int
-	bodyCol    int
-	isExprBody bool
+	name                                           string
+	startIdx, headerEnd, endIdx, bodyLine, bodyCol int
+	isExprBody                                     bool
 }
 
 func maskNestedLines(lines []string, outerStart, outerEnd int, spans []funcSpan) []string {
@@ -20,12 +16,10 @@ func maskNestedLines(lines []string, outerStart, outerEnd int, spans []funcSpan)
 	out := make([]string, outerEnd-outerStart+1)
 	copy(out, lines[outerStart:outerEnd+1])
 	for _, sp := range spans {
-		if sp.startIdx <= outerStart || sp.startIdx > outerEnd {
-			continue
-		}
-		innerEnd := min(sp.endIdx, outerEnd)
-		for idx := sp.startIdx; idx <= innerEnd; idx++ {
-			out[idx-outerStart] = ""
+		if sp.startIdx > outerStart && sp.startIdx <= outerEnd {
+			for idx, end := sp.startIdx, min(sp.endIdx, outerEnd); idx <= end; idx++ {
+				out[idx-outerStart] = ""
+			}
 		}
 	}
 	return out
@@ -36,18 +30,13 @@ func effectiveFuncLOC(outer funcSpan, spans []funcSpan) int {
 	if total <= 1 {
 		return total
 	}
-	covered := make([]bool, total)
-	nested := 0
+	covered, nested := make([]bool, total), 0
 	for _, sp := range spans {
-		if sp.startIdx <= outer.startIdx || sp.startIdx > outer.endIdx {
-			continue
-		}
-		end := min(sp.endIdx, outer.endIdx)
-		for idx := sp.startIdx; idx <= end; idx++ {
-			off := idx - outer.startIdx
-			if !covered[off] {
-				covered[off] = true
-				nested++
+		if sp.startIdx > outer.startIdx && sp.startIdx <= outer.endIdx {
+			for idx, end := sp.startIdx, min(sp.endIdx, outer.endIdx); idx <= end; idx++ {
+				if off := idx - outer.startIdx; !covered[off] {
+					covered[off], nested = true, nested+1
+				}
 			}
 		}
 	}

@@ -205,6 +205,42 @@ def commands(source):
 	}
 }
 
+func TestScanCorpusFlowCausality_RustRAIIMutexGuardScope(t *testing.T) {
+	tempGuardClean := map[string][]byte{
+		"src/run.rs": []byte(`
+pub fn temp_then_block() {
+    running.lock().unwrap().insert(1, "a");
+    std::thread::sleep(1);
+    running.lock().unwrap().remove(&1);
+}
+pub fn drop_then_block() {
+    let g = running.lock().unwrap();
+    drop(g);
+    Command::new("ls");
+}
+pub fn temp_then_fetch_helper(m: &M) {
+    running.lock().unwrap().insert(1, "a");
+    let _ = m.fetch(1, 2);
+}
+`),
+	}
+	if hits := ScanCorpusFlowCausality(tempGuardClean); len(hits) != 0 {
+		t.Fatalf("expected 0 flow causality findings for dropped Rust guards, got %+v", hits)
+	}
+
+	heldGuardFlagged := map[string][]byte{
+		"src/bad.rs": []byte(`
+pub fn held_then_block() {
+    let _g = running.lock().unwrap();
+    std::thread::sleep(1);
+}
+`),
+	}
+	if hits := ScanCorpusFlowCausality(heldGuardFlagged); len(hits) != 1 || hits[0].Kind != kindBlockingUnderLock {
+		t.Fatalf("expected 1 blocking_under_lock for held Rust guard, got %+v", hits)
+	}
+}
+
 func loadNomosSelfGoSources(t *testing.T) map[string][]byte {
 	t.Helper()
 	repoRoot := filepath.Join("..", "..", "..", "..", "..", "..")

@@ -6,22 +6,23 @@ import (
 )
 
 var (
-	polyFuncDeclRe      = regexp.MustCompile(`^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:pub(?:\([^)]*\))?\s+|public\s+|private\s+|protected\s+|static\s+|final\s+|override\s+|suspend\s+|virtual\s+)*(?:function\s+|def\s+|fn\s+|fun\s+)([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-	polyMethodRe        = regexp.MustCompile(`^\s*(?:public|private|protected|internal|static|async|override|final)\s+[A-Za-z0-9_<>\[\]\?\.\s]+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
-	cFuncDeclRe         = regexp.MustCompile(`^\s*(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|struct\s+)*[A-Za-z_][A-Za-z0-9_:<>\*&\s]*?\s+\**([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
-	polyCallExprRe      = regexp.MustCompile(`(?:([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-	polyLoopLineRe      = regexp.MustCompile(`\b(?:for|while)\b|\.(?:forEach|map|filter|flatMap|reduce)\s*\(`)
-	polyFanOutRe        = regexp.MustCompile(`\b(?:Promise\.all|Promise\.allSettled|tokio::spawn|thread::spawn|asyncio\.gather|CompletableFuture\.runAsync|Task\.Run)\b`)
-	polyPollLoopRe      = regexp.MustCompile(`\b(?:retry|retries|attempt|backoff|deadline|ticker|poll|sleep|timeout)\b`)
-	polyLockEnterRe     = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_\.]*)\.(?:lock|Lock|RLock|acquire)\s*\(|\b(?:synchronized|lock)\s*\(\s*([A-Za-z_][A-Za-z0-9_\.]+)\s*\)|\bwith\s+([A-Za-z_][A-Za-z0-9_\.]*lock[A-Za-z0-9_\.]*)\s*:`)
-	polyLockExitRe      = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_\.]*)\.(?:unlock|Unlock|RUnlock|release)\s*\(`)
-	sqlSinkRe           = regexp.MustCompile(`(?:\.|->)\s*(?:QueryRow|QueryRowContext|QueryContext|ExecContext|executemany|fetchone|fetchall)\s*\(|(?i)\b[A-Za-z0-9_$]*(?:db|tx|conn|pool|stmt|cur|cursor|sql|repo|prisma|knex|pdo|session)\s*(?:\.|->)\s*(?:Query|Exec|Select|execute|prepare|query)\s*\(`)
-	sqlRawLiteralSinkRe = regexp.MustCompile(`(?:\.|->|\b)(?:Query|Exec|Select|execute|prepare|query)\s*\(\s*["'\x60]\s*(?i:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|REPLACE|PRAGMA)\b`)
-	netSinkRe           = regexp.MustCompile(`\b(?:http\.(?:Get|Post|PostForm|Head)|(?:client|httpClient|hc)\.Do|fetch|axios\.(?:get|post|put|patch|delete)|requests\.(?:get|post|put|patch|delete)|httpx\.(?:get|post|put|delete)|reqwest::(?:get|Client)|SendAsync|HttpClient)\s*\(`)
-	diskSinkRe          = regexp.MustCompile(`\b(?:os\.(?:ReadFile|WriteFile|Open|OpenFile|Create|Stat)|fs\.(?:readFileSync|writeFileSync|readFile|writeFile|openSync)|File::open|File::create|fopen|file_get_contents|file_put_contents)\s*\(`)
-	netReadSinkRe       = regexp.MustCompile(`\b(?:http\.(?:Get|Head)|fetch|axios\.get|requests\.get|httpx\.get|reqwest::get)\s*\(`)
-	netWriteHintRe      = regexp.MustCompile(`(?i)\b(?:POST|PUT|PATCH|DELETE)\b|sendBeacon`)
-	polyEventPumpRe     = regexp.MustCompile(`\b(?:while\s*\(\s*true\s*\)|while\s+True\s*:)|reader\.read\s*\(`)
+	polyFuncDeclRe           = regexp.MustCompile(`^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:pub(?:\([^)]*\))?\s+|public\s+|private\s+|protected\s+|static\s+|final\s+|override\s+|suspend\s+|virtual\s+)*(?:function\s+|def\s+|fn\s+|fun\s+)([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	polyMethodRe             = regexp.MustCompile(`^\s*(?:public|private|protected|internal|static|async|override|final)\s+[A-Za-z0-9_<>\[\]\?\.\s]+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
+	cFuncDeclRe              = regexp.MustCompile(`^\s*(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|struct\s+)*[A-Za-z_][A-Za-z0-9_:<>\*&\s]*?\s+\**([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{`)
+	polyCallExprRe           = regexp.MustCompile(`(?:([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	polyLoopLineRe           = regexp.MustCompile(`\b(?:for|while)\b|\.(?:forEach|map|filter|flatMap|reduce)\s*\(`)
+	rustIterLoopRe           = regexp.MustCompile(`\b(?:for|while|loop)\b|\.(?:for_each|flat_map|filter_map)\s*\(`)
+	rustExplicitLoopOrIterRe = regexp.MustCompile(`\b(?:for|while|loop)\b|(?:\.(?:iter|iter_mut|into_iter|chars|char_indices|bytes|lines|split\w*|rsplit\w*|drain|windows|chunks\w*|keys|values|chain|zip|enumerate|flat_map|filter_map|for_each)\s*\(|\.\.=?)`)
+	polyFanOutRe             = regexp.MustCompile(`\b(?:Promise\.all|Promise\.allSettled|tokio::spawn|thread::spawn|asyncio\.gather|CompletableFuture\.runAsync|Task\.Run)\b`)
+	polyPollLoopRe           = regexp.MustCompile(`\b(?:retry|retries|attempt|backoff|deadline|ticker|poll|sleep|timeout)\b`)
+	sqlSinkRe                = regexp.MustCompile(`(?:\.|->)\s*(?:QueryRow|QueryRowContext|QueryContext|ExecContext|executemany|fetchone|fetchall)\s*\(|(?i)\b[A-Za-z0-9_$]*(?:db|tx|conn|pool|stmt|cur|cursor|sql|repo|prisma|knex|pdo|session)\s*(?:\.|->)\s*(?:Query|Exec|Select|execute|prepare|query)\s*\(`)
+	sqlRawLiteralSinkRe      = regexp.MustCompile(`(?:\.|->|\b)(?:Query|Exec|Select|execute|prepare|query)\s*\(\s*["'\x60]\s*(?i:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|REPLACE|PRAGMA)\b`)
+	netSinkRe                = regexp.MustCompile(`\b(?:http\.(?:Get|Post|PostForm|Head)|(?:client|httpClient|hc)\.Do|(?:window|globalThis)\.fetch|axios\.(?:get|post|put|patch|delete)|requests\.(?:get|post|put|patch|delete)|httpx\.(?:get|post|put|delete)|reqwest::(?:get|Client)|SendAsync|HttpClient)\s*\(`)
+	bareFetchCallRe          = regexp.MustCompile(`(?:^|[^.\w:>])fetch\s*\(`)
+	diskSinkRe               = regexp.MustCompile(`\b(?:os\.(?:ReadFile|WriteFile|Open|OpenFile|Create|Stat)|fs\.(?:readFileSync|writeFileSync|readFile|writeFile|openSync)|File::open|File::create|fopen|file_get_contents|file_put_contents)\s*\(`)
+	netReadSinkRe            = regexp.MustCompile(`\b(?:http\.(?:Get|Head)|(?:window|globalThis)\.fetch|axios\.get|requests\.get|httpx\.get|reqwest::get)\s*\(`)
+	netWriteHintRe           = regexp.MustCompile(`(?i)\b(?:POST|PUT|PATCH|DELETE)\b|sendBeacon`)
+	polyEventPumpRe          = regexp.MustCompile(`\b(?:while\s*\(\s*true\s*\)|while\s+True\s*:)|reader\.read\s*\(`)
 )
 
 func indexPolyglotFileFuncs(f *IndexedFile) {
@@ -127,7 +128,7 @@ func leadingSpaces(line string) int {
 }
 
 func scanPolyFuncBody(f *IndexedFile, fn *FuncNode, start, end int) {
-	var held []string
+	var held []polyHeldLock
 	var loopFloors []int
 	braceDepth, isEventPump := 0, false
 	isIndent := f.Lang == "python" || f.Lang == "ruby"
@@ -136,20 +137,41 @@ func scanPolyFuncBody(f *IndexedFile, fn *FuncNode, start, end int) {
 		if line == "" {
 			continue
 		}
-		fn.DirectEffects |= detectPolyLineEffects(line, rawLineAt(f.RawLines, i))
-		held = updatePolyLocks(fn, i+1, line, held)
-		isLoopLine := polyLoopLineRe.MatchString(line)
+		fn.DirectEffects |= detectPolyLineEffects(f.Lang, line, rawLineAt(f.RawLines, i))
+		delta := countLineBraceDelta(line)
+		var tempLock string
+		var tempStart int
+		held, tempLock, tempStart = updatePolyLocks(fn, f.Lang, i+1, line, braceDepth, delta, held)
+		isLoopLine := isPolyLoopLine(f.Lang, line)
 		if isLoopLine && polyEventPumpRe.MatchString(line) {
 			isEventPump = true
 		}
-		delta := countLineBraceDelta(line)
 		if isLoopLine && (delta > 0 || isIndent) {
 			loopFloors = append(loopFloors, braceDepth)
 		}
-		recordPolyLineCalls(fn, i+1, line, len(loopFloors) > 0 || isLoopLine, isEventPump, held)
+		recordPolyLineCalls(polyCallScanInput{
+			fn:          fn,
+			lineNum:     i + 1,
+			line:        line,
+			inLoop:      len(loopFloors) > 0 || isLoopLine,
+			isEventPump: isEventPump,
+			held:        held,
+			tempLock:    tempLock,
+			tempStart:   tempStart,
+		})
 		braceDepth += delta
 		loopFloors, isEventPump = popClosedPolyLoops(loopFloors, braceDepth, isIndent, isEventPump)
+		if f.Lang == "rust" {
+			held = popRustExpiredLocks(held, braceDepth)
+		}
 	}
+}
+
+func isPolyLoopLine(lang, line string) bool {
+	if lang != "rust" {
+		return polyLoopLineRe.MatchString(line)
+	}
+	return rustIterLoopRe.MatchString(line) || (polyLoopLineRe.MatchString(line) && rustExplicitLoopOrIterRe.MatchString(line))
 }
 
 func rawLineAt(lines []string, idx int) string {
@@ -198,7 +220,7 @@ func polyBodyLineSegment(line string, isHeader bool, lang string) string {
 	return ""
 }
 
-func detectPolyLineEffects(line, rawLine string) EffectMask {
+func detectPolyLineEffects(lang, line, rawLine string) EffectMask {
 	if strings.IndexByte(line, '(') < 0 {
 		return EffectNone
 	}
@@ -206,9 +228,10 @@ func detectPolyLineEffects(line, rawLine string) EffectMask {
 	if sqlSinkRe.MatchString(line) || sqlRawLiteralSinkRe.MatchString(rawLine) {
 		eff |= EffectSQL
 	}
-	if netSinkRe.MatchString(line) {
+	isBareFetch := lang != "rust" && bareFetchCallRe.MatchString(line)
+	if netSinkRe.MatchString(line) || isBareFetch {
 		eff |= EffectNetIO
-		if netReadSinkRe.MatchString(line) && !netWriteHintRe.MatchString(rawLine) {
+		if (netReadSinkRe.MatchString(line) || isBareFetch) && !netWriteHintRe.MatchString(rawLine) {
 			eff |= effectNetRead
 		}
 	}
@@ -218,44 +241,8 @@ func detectPolyLineEffects(line, rawLine string) EffectMask {
 	return eff
 }
 
-func updatePolyLocks(fn *FuncNode, lineNum int, line string, held []string) []string {
-	if strings.Contains(line, "lock") || strings.Contains(line, "Lock") || strings.Contains(line, "acquire") || strings.Contains(line, "synchronized") {
-		if m := polyLockEnterRe.FindStringSubmatch(line); len(m) > 3 {
-			lk := firstNonEmpty(m[1], m[2], m[3])
-			for _, h := range held {
-				if h != lk {
-					fn.LockEdges = append(fn.LockEdges, LockEdge{Line: lineNum, Held: h, Target: lk})
-				}
-			}
-			fn.DirectLocks = appendUniqueLock(fn.DirectLocks, lk)
-			held = appendUniqueLock(held, lk)
-		}
-	}
-	if strings.IndexByte(line, '(') >= 0 && (strings.Contains(line, "unlock") || strings.Contains(line, "Unlock") || strings.Contains(line, "release")) {
-		if m := polyLockExitRe.FindStringSubmatch(line); len(m) > 1 {
-			held = removeLockName(held, m[1])
-		}
-	}
-	return held
-}
-
-func recordPolyLineCalls(fn *FuncNode, lineNum int, line string, inLoop, isEventPump bool, held []string) {
-	if strings.IndexByte(line, '(') < 0 {
-		return
-	}
-	inFanOut := polyFanOutRe.MatchString(line)
-	inPoll := isEventPump || polyPollLoopRe.MatchString(line)
-	for _, cm := range polyCallExprRe.FindAllStringSubmatch(line, -1) {
-		callee := cm[2]
-		if callSkipTokens[callee] || callee == fn.Name {
-			continue
-		}
-		fn.Calls = append(fn.Calls, CallSite{
-			Line: lineNum, Callee: callee, Qualifier: cm[1], IsSelector: cm[1] != "",
-			InLoop: inLoop, InFanOut: inFanOut, InPollLoop: inPoll,
-			HeldLocks: append([]string(nil), held...),
-		})
-	}
+func matchesNetSink(lang, text string) bool {
+	return netSinkRe.MatchString(text) || (lang != "rust" && bareFetchCallRe.MatchString(text))
 }
 
 func firstNonEmpty(vals ...string) string {

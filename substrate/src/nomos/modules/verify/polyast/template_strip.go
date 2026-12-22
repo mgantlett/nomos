@@ -55,19 +55,22 @@ func StripGoTemplatePlaceholders(content []byte, virtualExt string) []byte {
 }
 
 var (
-	tsTypedStringVarRe    = regexp.MustCompile(`\b([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:\s*(?:string|&?(?:mut\s+)?(?:String|str)|Buffer|Uint8Array|bytes)(?:\s*(?:[;,)=\n]|$))`)
-	goTypedStringVarRe    = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s+(?:string|\[\]byte|net\.IP|netip\.Addr)(?:\s*(?:[;,)=\n]|$))`)
-	goParsedIPVarRe       = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*(?:net\.ParseIP|netip\.ParseAddr|parseOperatorProbeIP)\s*\(`)
-	cStyleStringVarRe     = regexp.MustCompile(`\b(?:string|String|std::string)\s+([A-Za-z_][A-Za-z0-9_]*)\b`)
-	jsStringInitVarRe     = regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:String\s*\(|Buffer\.from\s*\(|['"\x60]|[^;\n]*\.(?:toLowerCase|toUpperCase|trim|trimStart|trimEnd|toString|replace|replaceAll|slice|substring|substr|subarray|join|normalize)\s*\()`)
-	jsSplitLoopVarRe      = regexp.MustCompile(`\bfor\s*\(\s*(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+of\s+[^)\n]*\.split\s*\(`)
-	setCollectionVarRe    = regexp.MustCompile(`\b(?:let\s+(?:mut\s+)?|const\s+|var\s+)([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::\s*(?:[A-Za-z0-9_]*::)*(?:Hash|BTree|Index|FxHash|AHash)?Set\b|=\s*(?:new\s+Set|(?:[A-Za-z0-9_]*::)*(?:Hash|BTree|Index|FxHash|AHash)?Set::(?:new|from|from_iter|with_capacity|default)|set)\s*\()`)
-	stringIterFindRe      = regexp.MustCompile(`\.(?:match_indices|rmatch_indices|matches|rmatches|chars|char_indices|bytes|lines|split|rsplit|split_whitespace|split_ascii_whitespace)\s*\([^)]*\)\s*\.\s*find\s*\(`)
-	linearCallWithRecvRe  = regexp.MustCompile(`([A-Za-z0-9_$]+|\))\s*\.\s*(includes|indexOf|contains|Contains)\s*\(\s*([^,)]*)`)
-	nonStringLinearCallRe = regexp.MustCompile(`\.find\s*\(|\bin_array\s*\(|\bslices\.(?:Contains|Index)\s*\(|\.include\?\s*\(`)
-	chainedStringRecvRe   = regexp.MustCompile(`(?:\.(?:toLowerCase|toUpperCase|trim|trimStart|trimEnd|toString|replace|replaceAll|slice|substring|substr|subarray|join|normalize)\s*\([^)]*\)|String\s*\([^)]*\))\s*\.\s*(?:includes|indexOf|contains|Contains)\s*\(`)
-	goStmtLaunchRe        = regexp.MustCompile(`^\s*go\s+(?:func\b|[A-Za-z_])`)
-	promiseFanoutRe       = regexp.MustCompile(`\bPromise\.(?:all|allSettled|any|race)\s*\(`)
+	tsTypedStringVarRe     = regexp.MustCompile(`\b([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:\s*(?:string|&?(?:mut\s+)?(?:String|str)|Buffer|Uint8Array|bytes)(?:\s*(?:[;,)=\n]|$))`)
+	goTypedStringVarRe     = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s+(?:string|\[\]byte|net\.IP|netip\.Addr)(?:\s*(?:[;,)=\n]|$))`)
+	goParsedIPVarRe        = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*(?:net\.ParseIP|netip\.ParseAddr|parseOperatorProbeIP)\s*\(`)
+	cStyleStringVarRe      = regexp.MustCompile(`\b(?:string|String|std::string)\s+([A-Za-z_][A-Za-z0-9_]*)\b`)
+	jsStringInitVarRe      = regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:String\s*\(|Buffer\.from\s*\(|['"\x60]|[^;\n]*\.(?:toLowerCase|toUpperCase|trim|trimStart|trimEnd|toString|replace|replaceAll|slice|substring|substr|subarray|join|normalize)\s*\()`)
+	jsSplitLoopVarRe       = regexp.MustCompile(`\bfor\s*\(\s*(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+of\s+[^)\n]*\.split\s*\(`)
+	setCollectionVarRe     = regexp.MustCompile(`\b(?:let\s+(?:mut\s+)?|const\s+|var\s+)([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::\s*(?:[A-Za-z0-9_]*::)*(?:Hash|BTree|Index|FxHash|AHash)?Set\b|=\s*(?:new\s+Set|(?:[A-Za-z0-9_]*::)*(?:Hash|BTree|Index|FxHash|AHash)?Set::(?:new|from|from_iter|with_capacity|default)|set)\s*\()`)
+	stringIterFindRe       = regexp.MustCompile(`\.(?:match_indices|rmatch_indices|matches|rmatches|chars|char_indices|bytes|lines|split|rsplit|split_whitespace|split_ascii_whitespace)\s*\([^)]*\)\s*\.\s*find\s*\(`)
+	bareFetchLoopRe        = regexp.MustCompile(`(?:^|[^.\w:>])fetch\s*\(`)
+	inlineArrayLitLookupRe = regexp.MustCompile(`((?:^|[^A-Za-z0-9_$)\]]))\[[^\[\]]*\]\s*\.\s*(?:contains|includes|indexOf)\s*\([^)]*\)`)
+	rustIterChainRe        = regexp.MustCompile(`(?:\.(?:iter|iter_mut|into_iter|chars|char_indices|bytes|lines|split\w*|rsplit\w*|matches|rmatches|match_indices|rmatch_indices|drain|windows|chunks\w*|rchunks\w*|keys|values|values_mut|chain|zip|enumerate|peekable|take\w*|skip\w*|rev|cycle|cloned|copied|fuse|flatten|flat_map|filter_map)\s*\(|\.\.=?)`)
+	linearCallWithRecvRe   = regexp.MustCompile(`([A-Za-z0-9_$]+|\))\s*\.\s*(includes|indexOf|contains|Contains)\s*\(\s*([^,)]*)`)
+	nonStringLinearCallRe  = regexp.MustCompile(`\.find\s*\(|\bin_array\s*\(|\bslices\.(?:Contains|Index)\s*\(|\.include\?\s*\(`)
+	chainedStringRecvRe    = regexp.MustCompile(`(?:\.(?:toLowerCase|toUpperCase|trim|trimStart|trimEnd|toString|replace|replaceAll|slice|substring|substr|subarray|join|normalize)\s*\([^)]*\)|String\s*\([^)]*\))\s*\.\s*(?:includes|indexOf|contains|Contains)\s*\(`)
+	goStmtLaunchRe         = regexp.MustCompile(`^\s*go\s+(?:func\b|[A-Za-z_])`)
+	promiseFanoutRe        = regexp.MustCompile(`\bPromise\.(?:all|allSettled|any|race)\s*\(`)
 )
 
 func extractStringLikeVars(bodyLines []string) map[string]bool {
@@ -85,6 +88,12 @@ func extractStringLikeVars(bodyLines []string) map[string]bool {
 }
 
 func isStringOrBufferLinearLine(trimmed string, stringVars map[string]bool) bool {
+	if strings.Contains(trimmed, "].") && inlineArrayLitLookupRe.MatchString(trimmed) {
+		trimmed = inlineArrayLitLookupRe.ReplaceAllString(trimmed, "$1")
+		if !linearLookupRe.MatchString(trimmed) && !nonStringLinearCallRe.MatchString(trimmed) {
+			return true
+		}
+	}
 	if nonStringLinearCallRe.MatchString(trimmed) {
 		return false
 	}
@@ -102,7 +111,13 @@ func isStringOrBufferLinearLine(trimmed string, stringVars map[string]bool) bool
 	return true
 }
 
-func isStringIteratorFindLine(trimmed string) bool { return stringIterFindRe.MatchString(trimmed) }
+func isBareHTTPFetchLine(lang, line string) bool {
+	return lang != "rust" && bareFetchLoopRe.MatchString(line)
+}
+
+func isFuncLoopCall(lang, line string) bool {
+	return funcLoopCallRe.MatchString(line) && (lang != "rust" || rustIterChainRe.MatchString(line))
+}
 
 func joinChainedDotLine(bodyLines []string, idx int, trimmed string) string {
 	if idx > 0 && strings.HasPrefix(trimmed, ".") {
@@ -130,9 +145,8 @@ func isBufferLikeName(name string) bool {
 }
 
 type asyncFanoutState struct {
-	goStack      []int
-	promiseStack []int
-	parenDepth   int
+	goStack, promiseStack []int
+	parenDepth            int
 }
 
 func (s *asyncFanoutState) step(lang, trimmed string, prevBrace, curBrace int) bool {

@@ -111,15 +111,15 @@ func scanPolyglotRetryLoops(f *IndexedFile) []Finding {
 			}
 			stripped := strings.Join(f.Lines[i:loopEnd+1], "\n")
 			raw := strings.Join(f.RawLines[i:loopEnd+1], "\n")
-			out = append(out, evaluatePolyRetrySpan(f.Path, fn.Name, i+1, stripped, raw)...)
+			out = append(out, evaluatePolyRetrySpan(f.Path, f.Lang, fn.Name, i+1, stripped, raw)...)
 		}
 	}
 	return out
 }
 
-func evaluatePolyRetrySpan(file, fnName string, line int, stripped, raw string) []Finding {
+func evaluatePolyRetrySpan(file, lang, fnName string, line int, stripped, raw string) []Finding {
 	var out []Finding
-	if (netSinkRe.MatchString(stripped) || sqlSinkRe.MatchString(stripped)) && !backoffWaitRe.MatchString(stripped) {
+	if (matchesNetSink(lang, stripped) || sqlSinkRe.MatchString(stripped)) && !backoffWaitRe.MatchString(stripped) {
 		out = append(out, Finding{
 			File: file, Line: line, Kind: "retry_storm_no_backoff", Symbol: fnName,
 			Detail: fmt.Sprintf("retry loop in %s invokes network/SQL I/O without backoff or sleep", fnName),

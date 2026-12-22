@@ -48,13 +48,8 @@ type GateEvaluationReport struct {
 
 // EngineThresholds holds DoD thresholds for polyglot evaluation (#EngineThresholds).
 type EngineThresholds struct {
-	MaxComplexity        int
-	MaxFuncLOC           int
-	MaxFileLOC           int
-	MaxCDS               int
-	MinDocstringDensity  int
-	MaxNPath             int
-	BlockTrivialWrappers bool
+	MaxComplexity, MaxFuncLOC, MaxFileLOC, MaxCDS, MinDocstringDensity, MaxNPath int
+	BlockTrivialWrappers                                                         bool
 }
 
 // DefaultEngineThresholds returns canonical DoD thresholds.
@@ -88,20 +83,16 @@ func CalculateCDS(functions []FunctionMetric, density int) int {
 }
 
 type corpusWorkItem struct {
-	rel  string
-	lang string
-	data []byte
+	rel, lang string
+	data      []byte
 }
 
 func mapSortedSourcesParallel[T any](sources map[string][]byte, visit func(rel, lang string, data []byte) T) []T {
-	keys := SortedSourceKeys(sources)
-	items := make([]corpusWorkItem, 0, len(keys))
-	for _, rel := range keys {
-		lang := DetectLanguage(rel)
-		if IsPhysicsTestFile(rel) || !IsCodeFamilyLanguage(lang) {
-			continue
+	items := make([]corpusWorkItem, 0, len(sources))
+	for _, rel := range SortedSourceKeys(sources) {
+		if lang := DetectLanguage(rel); !IsPhysicsTestFile(rel) && IsCodeFamilyLanguage(lang) {
+			items = append(items, corpusWorkItem{rel, lang, sources[rel]})
 		}
-		items = append(items, corpusWorkItem{rel: rel, lang: lang, data: sources[rel]})
 	}
 	if len(items) == 0 {
 		return nil

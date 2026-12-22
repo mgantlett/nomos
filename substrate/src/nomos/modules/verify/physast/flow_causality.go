@@ -61,7 +61,10 @@ var (
 	goBodyBoundHintRe      = regexp.MustCompile(`\b(?:LimitReader|MaxBytesReader)\b`)
 	pyUnboundedHTTPRe      = regexp.MustCompile(`\b(?:requests\.(?:get|post|put|delete|patch|request)|urllib\.request\.urlopen)\s*\(([^)\n]*)\)`)
 	explicitZeroTimeoutRe  = regexp.MustCompile(`(?:\b[Tt]imeout\s*:\s*0\b|\bsetSoTimeout\s*\(\s*0\s*\)|\bTimeout\.InfiniteTimeSpan\b|\bCURLOPT_TIMEOUT\s*,\s*0\b|\bread_timeout\s*=\s*nil\b|\.timeout\s*\(\s*Duration::ZERO\s*\))`)
-	externalBlockingCallRe = regexp.MustCompile(`\b(?:http\.(?:Get|Post|Head|NewRequest(?:WithContext)?)|axios\.(?:get|post|put|delete)|requests\.(?:get|post|put|delete)|urllib\.request\.urlopen|reqwest::(?:blocking::)?get|curl_exec|Net::HTTP\.get|exec\.Command(?:Context)?|SafeGitCommand|subprocess\.(?:run|Popen|check_output)|child_process\.execSync|Command::new|Runtime\.getRuntime\(\)\.exec|Process\.Start|shell_exec|time\.Sleep|time\.sleep|Thread\.[Ss]leep|std::thread::sleep|usleep)\s*\(|\bfetch\s*\(`)
+	externalBlockingCallRe = regexp.MustCompile(`\b(?:http\.(?:Get|Post|Head|NewRequest(?:WithContext)?)|axios\.(?:get|post|put|delete)|requests\.(?:get|post|put|delete)|urllib\.request\.urlopen|reqwest::(?:blocking::)?get|curl_exec|Net::HTTP\.get|exec\.Command(?:Context)?|SafeGitCommand|subprocess\.(?:run|Popen|check_output)|child_process\.execSync|Command::new|Runtime\.getRuntime\(\)\.exec|Process\.Start|shell_exec|time\.Sleep|time\.sleep|Thread\.[Ss]leep|std::thread::sleep|usleep|(?:window|globalThis)\.fetch)\s*\(`)
+	bareFetchBlockingRe    = regexp.MustCompile(`(?:^|[^.\w:>])fetch\s*\(`)
+	rustFlowLetGuardRe     = regexp.MustCompile(`(?:^\s*|[{;]\s*|\b(?:if|while)\s+)let\s+(?:Ok\s*\(\s*)?(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\b`)
+	rustFlowDropGuardRe    = regexp.MustCompile(`\bdrop\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)`)
 	goLockAcquireRe        = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:R?Lock)\s*\(\s*\)`)
 	goLockUnlockRe         = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:R?Unlock)\s*\(\s*\)`)
 	polyLockAcquireRe      = regexp.MustCompile(`\b(?:synchronized|lock)\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|\b([A-Za-z_][A-Za-z0-9_.]*)\.(?:lock|acquire|synchronize)\s*(?:\(|do\b)|\bstd::(?:lock_guard|unique_lock)\s*<[^>]+>\s*\w+\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|\bpthread_mutex_lock\s*\(\s*&?([A-Za-z_][A-Za-z0-9_.]*)\s*\)|\bwith\s+([A-Za-z_][A-Za-z0-9_.]*(?:lock|mutex)[A-Za-z0-9_.]*)\s*:`)
@@ -144,7 +147,8 @@ func analyzeFlowFuncBody(rel, lang, name string, startLine int, cleanLines, rawL
 }
 
 func scanFlowBodyLines(info *flowFuncInfo, lang, name string, startLine int, cleanLines, rawLines []string, hasBodyCap bool) {
-	var heldLocks []string
+	var heldLocks []flowHeldLock
+	braceDepth := 0
 	calleeSet := make(map[string]bool)
 	for idx, line := range cleanLines {
 		trimmed := strings.TrimSpace(line)
@@ -154,16 +158,46 @@ func scanFlowBodyLines(info *flowFuncInfo, lang, name string, startLine int, cle
 		lineNo := startLine + idx
 		hasParen := strings.IndexByte(trimmed, '(') >= 0
 		checkLineUnboundedIO(info, lang, lineNo, trimmed, safeLineAt(rawLines, idx), hasBodyCap, hasParen)
-		if info.directBlocking == "" && hasParen && externalBlockingCallRe.MatchString(trimmed) {
+		if info.directBlocking == "" && hasParen && hasExternalBlockingCall(lang, trimmed) {
 			info.directBlocking = trimmed
 		}
-		heldLocks = stepFuncLocks(info, lang, lineNo, trimmed, heldLocks)
+		delta := strings.Count(trimmed, "{") - strings.Count(trimmed, "}")
+		var tempLock string
+		var tempStart int
+		heldLocks, tempLock, tempStart = stepFuncLocks(info, lang, lineNo, trimmed, braceDepth, delta, heldLocks)
 		calls := extractFlowCallees(trimmed, name)
 		appendUniqueFlowCallees(info, calleeSet, calls)
 		if len(heldLocks) > 0 {
-			recordLockedOperations(info, lineNo, trimmed, heldLocks[len(heldLocks)-1], calls)
+			recordLockedOperations(info, lineNo, trimmed, heldLocks[len(heldLocks)-1].name, calls)
+		} else if tempLock != "" && tempStart >= 0 && tempStart < len(trimmed) {
+			tail := trimmed[tempStart:]
+			recordLockedOperations(info, lineNo, tail, tempLock, extractFlowCallees(tail, name))
+		}
+		braceDepth += delta
+		if lang == "rust" {
+			heldLocks = popExpiredRustFlowLocks(heldLocks, braceDepth)
 		}
 	}
+}
+
+func hasExternalBlockingCall(lang, trimmed string) bool {
+	return externalBlockingCallRe.MatchString(trimmed) || (lang != "rust" && bareFetchBlockingRe.MatchString(trimmed))
+}
+
+func rustFlowGuardScope(trimmed string, braceDepth, delta int) (string, int, bool) {
+	m := rustFlowLetGuardRe.FindStringSubmatchIndex(trimmed)
+	if len(m) < 4 {
+		return "", 0, false
+	}
+	letIdx := m[0]
+	depthAtLet := braceDepth + strings.Count(trimmed[:letIdx], "{") - strings.Count(trimmed[:letIdx], "}")
+	depthAtEnd := braceDepth + delta
+	prefix := strings.TrimSpace(trimmed[letIdx:m[1]])
+	isCondLet := strings.HasPrefix(prefix, "if ") || strings.HasPrefix(prefix, "while ")
+	if (isCondLet && depthAtEnd > depthAtLet) || (!isCondLet && depthAtEnd >= depthAtLet) {
+		return trimmed[m[2]:m[3]], depthAtEnd, true
+	}
+	return "", 0, false
 }
 
 func safeLineAt(lines []string, idx int) string {
@@ -220,7 +254,7 @@ func checkPythonThreadTargets(infos []*flowFuncInfo, byLocal map[string]string) 
 }
 
 func recordLockedOperations(info *flowFuncInfo, lineNo int, trimmed, lockName string, calls []string) {
-	if externalBlockingCallRe.MatchString(trimmed) {
+	if hasExternalBlockingCall(info.lang, trimmed) {
 		info.directFindings = append(info.directFindings, FlowCausalityFinding{
 			File: info.file, Line: lineNo, Function: info.name, Kind: kindBlockingUnderLock,
 			Detail: "blocking external I/O or sleep while holding mutex " + lockName,

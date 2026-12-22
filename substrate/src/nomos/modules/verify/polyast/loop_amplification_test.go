@@ -177,6 +177,20 @@ func TestScanCorpusLoopAmplifications_All12Languages(t *testing.T) {
 			},
 			wantKind: "quadratic_nested_scan", wantHit: true,
 		},
+		{
+			name: "clean_rust_array_literal_option_filter_and_non_http_fetch",
+			sources: map[string][]byte{
+				"src/clean.rs": []byte("pub fn scan(w: &[&str], items: &[usize], m: &M) {\n    if w.iter().any(|x| ![\"instance\", \"pattern\", \"abbrev\"].contains(x)) {\n        return;\n    }\n    let _ = find_name(\"a\").filter(|&k| items.contains(&k));\n    for x in items {\n        let _ = m.fetch(*x);\n    }\n}\n"),
+			},
+			wantHit: false,
+		},
+		{
+			name: "rust_iter_filter_vec_contains_still_flagged",
+			sources: map[string][]byte{
+				"src/iter_quad.rs": []byte("pub fn scan(a: &[usize], b: &[usize]) {\n    let _ = a.iter().filter(|&k| b.contains(k));\n}\n"),
+			},
+			wantKind: "quadratic_nested_scan", wantHit: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

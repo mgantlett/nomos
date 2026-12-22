@@ -436,3 +436,71 @@ def run_all(elab, nodes):
 		t.Fatalf("expected transitive_loop_io for cur.execute SELECT, got %+v", hits)
 	}
 }
+
+func TestCallEffects_RustNonHTTPFetchAndRAIILockScopes(t *testing.T) {
+	sources := map[string][]byte{
+		"src/eval.rs": []byte(`
+fn fetch(env: usize, x: usize) -> usize { x + env }
+pub fn a_few_steps(env: usize, xs: &[usize]) {
+    for &x in xs {
+        let _ = fetch(env, x);
+    }
+}
+pub fn with_method(m: &M, env: usize, xs: &[usize]) {
+    for &x in xs {
+        let _ = m.fetch(env, x);
+    }
+}
+`),
+		"src/port.rs": []byte(`
+fn load_from_disk(p: &str) {
+    let _ = reqwest::get(p);
+}
+pub fn temp_guard_clean() {
+    running.lock().unwrap().insert(1, "a");
+    load_from_disk("x");
+    running.lock().unwrap().remove(&1);
+}
+pub fn seal_first() {
+    LOOSE.lock().unwrap().push(1);
+    let _id = {
+        let mut g = NEW.lock().unwrap();
+        g.push(2);
+        1
+    };
+}
+pub fn seal_second() {
+    NEW.lock().unwrap().push(3);
+    LOOSE.lock().unwrap().push(4);
+}
+pub fn drop_before_io() {
+    let g = running.lock().unwrap();
+    drop(g);
+    load_from_disk("y");
+}
+pub fn held_across_io() {
+    let _g = running.lock().unwrap();
+    load_from_disk("z");
+}
+`),
+	}
+	hits := ScanCorpusCallEffects(sources)
+	var sawHeldAcrossIO bool
+	for _, h := range hits {
+		if h.File == "src/eval.rs" {
+			t.Fatalf("unexpected Rust non-HTTP fetch effect: %+v", h)
+		}
+		if h.Kind == "lock_order_cycle" {
+			t.Fatalf("unexpected fake Rust ABBA cycle: %+v", h)
+		}
+		if h.Symbol == "temp_guard_clean" || h.Symbol == "drop_before_io" {
+			t.Fatalf("unexpected lock-held finding after guard dropped: %+v", h)
+		}
+		if h.Symbol == "held_across_io" && h.Kind == "transitive_lock_held_io" {
+			sawHeldAcrossIO = true
+		}
+	}
+	if !sawHeldAcrossIO {
+		t.Fatalf("expected transitive_lock_held_io for held_across_io, got %+v", hits)
+	}
+}
