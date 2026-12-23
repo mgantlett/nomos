@@ -57,7 +57,7 @@ jobs:
         run: |
           (cd packaging/vscode && node --test test/extension.test.js)
 
-      - name: Verify 42 Definition of Done Quality Gates
+      - name: Verify 58 Definition of Done Quality Gates
         run: |
           nomos verify --all --strict
 
