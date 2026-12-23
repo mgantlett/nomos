@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/pkg/receipt"
@@ -175,4 +177,42 @@ func writeAutotuneReport(out io.Writer, rep *empiricallab.AutotuneRatchetReport,
 		rep.BenchmarkID, rep.Accepted, rep.LatencyDeltaPct, rep.AllocDeltaPct, rep.CostDeltaPct, rep.ScorecardDigest,
 	)
 	return err
+}
+
+var brandExtraGateTargets = []string{
+	".goreleaser.yaml",
+	"CONTRIBUTING.md",
+	".github/PULL_REQUEST_TEMPLATE.md",
+	"action.yml",
+	"server.json",
+}
+
+var decorativeEmojiRe = regexp.MustCompile(`[\x{1F300}-\x{1FAFF}\x{26A0}-\x{26FF}\x{2705}\x{2728}\x{274C}\x{2139}]`)
+var unicodeDashRe = regexp.MustCompile(`[\x{2013}\x{2014}]`)
+
+// verifyBrandAndPackagingSurfaces enforces compiled gate counts across release/community manifests
+// and rejects decorative emojis or Unicode dashes on installer and notice surfaces.
+func verifyBrandAndPackagingSurfaces(repoRoot string, probes int) error {
+	for _, rel := range brandExtraGateTargets {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		if err != nil {
+			continue
+		}
+		if m := stalePackagingGateCountRe.FindString(string(raw)); m != "" {
+			return fmt.Errorf("%s contains stale gate count %q (compiled=%d)", rel, m, probes)
+		}
+	}
+	for _, rel := range []string{"install.sh", "uninstall.sh", "NOTICE"} {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		if err != nil {
+			continue
+		}
+		if m := decorativeEmojiRe.FindString(string(raw)); m != "" {
+			return fmt.Errorf("%s contains decorative emoji %q (INV-DESIGN-001)", rel, m)
+		}
+		if m := unicodeDashRe.FindString(string(raw)); m != "" {
+			return fmt.Errorf("%s contains Unicode dash %q (INV-DESIGN-001)", rel, m)
+		}
+	}
+	return nil
 }

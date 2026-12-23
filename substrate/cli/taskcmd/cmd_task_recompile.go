@@ -53,7 +53,7 @@ func RecompileSubstrateBinary(repoRoot string) {
 		return
 	}
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
-		fmt.Printf("⚠️  Warning: failed to create %s: %v\n", binDir, err)
+		fmt.Printf("!  Warning: failed to create %s: %v\n", binDir, err)
 		return
 	}
 	buildTags = resolveConfiguredGoBuildTags(repoRoot)
@@ -175,9 +175,9 @@ func shouldManageBinaryInSSoT(name, binDir string) bool {
 
 func buildTargetsAtomically(substrateDir, binDir string, targets, buildTags []string) []string {
 	if len(buildTags) > 0 {
-		fmt.Printf("🔨 Recompiling %d substrate binary target(s) into %s (SSoT, -tags %s)...\n", len(targets), binDir, strings.Join(buildTags, ","))
+		fmt.Printf("Recompiling %d substrate binary target(s) into %s (SSoT, -tags %s)...\n", len(targets), binDir, strings.Join(buildTags, ","))
 	} else {
-		fmt.Printf("🔨 Recompiling %d substrate binary target(s) into %s (SSoT)...\n", len(targets), binDir)
+		fmt.Printf("Recompiling %d substrate binary target(s) into %s (SSoT)...\n", len(targets), binDir)
 	}
 	sem := make(chan struct{}, 3)
 	var mu sync.Mutex
@@ -211,20 +211,20 @@ func compileSingleTarget(substrateDir, binDir, name string, buildTags []string) 
 
 	if out, bErr := buildCmd.CombinedOutput(); bErr != nil {
 		RemoveBestEffort(tmpBin)
-		fmt.Printf("⚠️  Warning: recompilation of %s failed: %v\n%s\n", name, bErr, string(out))
+		fmt.Printf("!  Warning: recompilation of %s failed: %v\n%s\n", name, bErr, string(out))
 		return false
 	}
 	if cErr := os.Chmod(tmpBin, 0o755); cErr != nil {
 		RemoveBestEffort(tmpBin)
-		fmt.Printf("⚠️  Warning: failed to chmod %s: %v\n", name, cErr)
+		fmt.Printf("!  Warning: failed to chmod %s: %v\n", name, cErr)
 		return false
 	}
 	if rErr := os.Rename(tmpBin, targetBin); rErr != nil {
 		RemoveBestEffort(tmpBin)
-		fmt.Printf("⚠️  Warning: failed to atomically install %s: %v\n", targetBin, rErr)
+		fmt.Printf("!  Warning: failed to atomically install %s: %v\n", targetBin, rErr)
 		return false
 	}
-	fmt.Printf("✅ Recompiled and installed %s (SSoT)\n", targetBin)
+	fmt.Printf("✓ Recompiled and installed %s (SSoT)\n", targetBin)
 	return true
 }
 
@@ -289,7 +289,7 @@ func purgeLegacyDuplicateBinary(homeDir, canonicalTarget string) {
 		if n == "nomos" || strings.HasPrefix(n, "nomos-plugin-") {
 			p := filepath.Join(legacyDir, n)
 			if rmErr := os.Remove(p); rmErr == nil {
-				fmt.Printf("🧹 Purged legacy duplicate binary %s (Law 6 SSoT)\n", p)
+				fmt.Printf("Purged legacy duplicate binary %s (Law 6 SSoT)\n", p)
 			}
 		}
 	}
@@ -330,6 +330,6 @@ func runPostSyncScript(repoRoot string, compiledTargets, buildTags []string) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if runErr := cmd.Run(); runErr != nil {
-		fmt.Printf("⚠️  Warning: post-sync script failed: %v\n", runErr)
+		fmt.Printf("!  Warning: post-sync script failed: %v\n", runErr)
 	}
 }

@@ -42,7 +42,7 @@ func newHookInstallCmd() *cobra.Command {
 				return taskcmd.EmitStructuredJSON(cmd.OutOrStdout(), receipt)
 			}
 			for _, t := range receipt.Targets {
-				if _, wErr := fmt.Fprintf(cmd.OutOrStdout(), "✅ Installed Nomos hooks (%s): %s\n", receipt.Scope, t); wErr != nil {
+				if _, wErr := fmt.Fprintf(cmd.OutOrStdout(), "✓ Installed Nomos hooks (%s): %s\n", receipt.Scope, t); wErr != nil {
 					return wErr
 				}
 			}

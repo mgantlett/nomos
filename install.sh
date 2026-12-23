@@ -16,7 +16,7 @@ set -eu
 #   NOMOS_REPO            : GitHub repository (default: mgantlett/nomos)
 # ==============================================================================
 
-echo "🚀 Installing Nomos Deterministic Engineering Substrate..."
+echo "-> Installing Nomos Deterministic Engineering Substrate..."
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
@@ -26,7 +26,7 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "amd64" ]; then
 elif [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
     ARCH="arm64"
 else
-    echo "❌ Unsupported architecture: $ARCH"
+    echo "✗ Unsupported architecture: $ARCH"
     exit 1
 fi
 
@@ -37,13 +37,13 @@ elif [ "$OS" = "linux" ]; then
 else
     case "$OS" in
         mingw*|msys*|cygwin*)
-            echo "❌ Native Windows shell detected ($OS)."
+            echo "✗ Native Windows shell detected ($OS)."
             echo "   Recommended on Windows: run this installer inside WSL2 (Ubuntu/Debian), or download precompiled Windows .zip binaries from:"
             echo "   https://github.com/mgantlett/nomos/releases/latest"
             exit 1
             ;;
     esac
-    echo "❌ Unsupported OS: $OS"
+    echo "✗ Unsupported OS: $OS"
     exit 1
 fi
 
@@ -95,7 +95,7 @@ verify_sha256_checksum() {
     _chk_line="$(grep -E "[[:space:]]${_chk_tar}\$" "$_chk_sums" | head -n 1 || true)"
     _chk_expected="${_chk_line%%[[:space:]]*}"
     if [ -z "$_chk_expected" ]; then
-        echo "❌ Error: Archive '$_chk_tar' not found in checksums.txt."
+        echo "✗ Error: Archive '$_chk_tar' not found in checksums.txt."
         exit 1
     fi
 
@@ -110,22 +110,22 @@ verify_sha256_checksum() {
         _chk_raw="$(openssl dgst -sha256 "$_chk_dir/$_chk_tar")"
         _chk_actual="${_chk_raw##* }"
     else
-        echo "❌ Error: No SHA-256 tool (sha256sum, shasum, openssl) available to verify archive."
+        echo "✗ Error: No SHA-256 tool (sha256sum, shasum, openssl) available to verify archive."
         exit 1
     fi
 
     if [ "$_chk_actual" != "$_chk_expected" ]; then
-        echo "❌ Error: SHA-256 checksum mismatch for $_chk_tar!"
+        echo "✗ Error: SHA-256 checksum mismatch for $_chk_tar!"
         echo "   Expected: $_chk_expected"
         echo "   Actual  : $_chk_actual"
         exit 1
     fi
-    echo "🔒 Verified SHA-256 checksum ($_chk_actual)"
+    echo "[LOCK] Verified SHA-256 checksum ($_chk_actual)"
 }
 
 # 2. Source resolution inside isolated mktemp directory
 if [ -n "${NOMOS_LOCAL_BIN:-}" ] && [ -f "$NOMOS_LOCAL_BIN" ]; then
-    echo "📦 Using local nomos binary: $NOMOS_LOCAL_BIN"
+    echo "-> Using local nomos binary: $NOMOS_LOCAL_BIN"
     $SUDO_CMD cp "$NOMOS_LOCAL_BIN" "$INSTALL_DIR/nomos"
     $SUDO_CMD chmod +x "$INSTALL_DIR/nomos"
 else
@@ -134,11 +134,11 @@ else
 
     TAR_FILE="nomos_${OS}_${ARCH}.tar.gz"
     if [ -n "${NOMOS_LOCAL_TAR:-}" ] && [ -f "$NOMOS_LOCAL_TAR" ]; then
-        echo "📦 Using local release archive: $NOMOS_LOCAL_TAR"
+        echo "-> Using local release archive: $NOMOS_LOCAL_TAR"
         cp "$NOMOS_LOCAL_TAR" "$TMP_DIR/$TAR_FILE"
         if [ -n "${NOMOS_LOCAL_CHECKSUMS:-}" ]; then
             if [ ! -f "$NOMOS_LOCAL_CHECKSUMS" ]; then
-                echo "❌ Error: Local checksums file not found ($NOMOS_LOCAL_CHECKSUMS)."
+                echo "✗ Error: Local checksums file not found ($NOMOS_LOCAL_CHECKSUMS)."
                 exit 1
             fi
             cp "$NOMOS_LOCAL_CHECKSUMS" "$TMP_DIR/checksums.txt"
@@ -167,7 +167,7 @@ else
         fi
 
         if [ -z "$LATEST_RELEASE" ]; then
-            echo "❌ Error: Could not determine release version (GitHub API rate limit or no network)."
+            echo "✗ Error: Could not determine release version (GitHub API rate limit or no network)."
             echo "   Provide an explicit release version via NOMOS_VERSION=v4.16.0 or local tarball via NOMOS_LOCAL_TAR."
             exit 1
         fi
@@ -177,9 +177,9 @@ else
             OVERRIDE_BASE="${NOMOS_RELEASE_BASE_URL%/}"
             DOWNLOAD_URL="${OVERRIDE_BASE}/${TAR_FILE}"
             CHECKSUMS_URL="${OVERRIDE_BASE}/checksums.txt"
-            echo "🌐 Downloading $DOWNLOAD_URL..."
+            echo "-> Downloading $DOWNLOAD_URL..."
             if ! curl -fsSL -o "$TMP_DIR/$TAR_FILE" "$DOWNLOAD_URL"; then
-                echo "❌ Error: Failed to download release archive ($DOWNLOAD_URL)."
+                echo "✗ Error: Failed to download release archive ($DOWNLOAD_URL)."
                 exit 1
             fi
         elif [ "$REPO" = "mgantlett/nomos" ]; then
@@ -187,33 +187,33 @@ else
             DL_URL="${DL_BASE%/}/${LATEST_RELEASE}/${TAR_FILE}?via=curl"
             FALLBACK_URL="${BASE_URL}/${TAR_FILE}"
             CHECKSUMS_URL="${BASE_URL}/checksums.txt"
-            echo "🌐 Downloading $DL_URL..."
+            echo "-> Downloading $DL_URL..."
             if ! curl -fsSL --connect-timeout 8 --max-time 30 -o "$TMP_DIR/$TAR_FILE" "$DL_URL"; then
-                echo "⚠️  Falling back to GitHub Releases ($FALLBACK_URL)..."
+                echo "!  Falling back to GitHub Releases ($FALLBACK_URL)..."
                 if ! curl -fsSL -o "$TMP_DIR/$TAR_FILE" "$FALLBACK_URL"; then
-                    echo "❌ Error: Failed to download release archive ($FALLBACK_URL)."
+                    echo "✗ Error: Failed to download release archive ($FALLBACK_URL)."
                     exit 1
                 fi
             fi
         else
             DOWNLOAD_URL="${BASE_URL}/${TAR_FILE}"
             CHECKSUMS_URL="${BASE_URL}/checksums.txt"
-            echo "🌐 Downloading $DOWNLOAD_URL..."
+            echo "-> Downloading $DOWNLOAD_URL..."
             if ! curl -fsSL -o "$TMP_DIR/$TAR_FILE" "$DOWNLOAD_URL"; then
-                echo "❌ Error: Failed to download release archive ($DOWNLOAD_URL)."
+                echo "✗ Error: Failed to download release archive ($DOWNLOAD_URL)."
                 exit 1
             fi
         fi
         if ! curl -fsSL -o "$TMP_DIR/checksums.txt" "$CHECKSUMS_URL"; then
-            echo "❌ Error: Failed to download release checksums ($CHECKSUMS_URL)."
+            echo "✗ Error: Failed to download release checksums ($CHECKSUMS_URL)."
             exit 1
         fi
         verify_sha256_checksum "$TMP_DIR" "$TAR_FILE"
     fi
 
-    echo "📂 Extracting..."
+    echo "-> Extracting..."
     tar -xzf "$TMP_DIR/$TAR_FILE" -C "$TMP_DIR" nomos
-    echo "📦 Installing nomos to $INSTALL_DIR..."
+    echo "-> Installing nomos to $INSTALL_DIR..."
     $SUDO_CMD mv "$TMP_DIR/nomos" "$INSTALL_DIR/nomos"
     $SUDO_CMD chmod +x "$INSTALL_DIR/nomos"
 fi
@@ -226,7 +226,7 @@ fi
 if [ "$OS" = "Linux" ] && ! "$INSTALL_DIR/nomos" version >/dev/null 2>&1; then
     if ldd --version 2>&1 | grep -qi "musl" || [ -f /lib/ld-musl-x86_64.so.1 ] || [ -f /lib/ld-musl-aarch64.so.1 ]; then
         if ! command -v gcompat >/dev/null 2>&1 && [ ! -f /lib/ld-linux-x86-64.so.2 ] && [ ! -f /lib/ld-linux-aarch64.so.1 ]; then
-            echo "ℹ️  Note: Alpine Linux / musl libc detected. If required, install compatibility libraries: 'apk add gcompat libstdc++'"
+            echo "[nomos]  Note: Alpine Linux / musl libc detected. If required, install compatibility libraries: 'apk add gcompat libstdc++'"
         fi
     fi
 fi
@@ -236,7 +236,7 @@ case ":$PATH:" in
     *":$INSTALL_DIR:"*) ;;
     *)
         echo ""
-        echo "⚠️  Note: $INSTALL_DIR is not in your \$PATH."
+        echo "!  Note: $INSTALL_DIR is not in your \$PATH."
         echo "   To make 'nomos' globally accessible in your shell, run:"
         if [ -n "${ZSH_VERSION:-}" ] || [ -f "$HOME/.zshrc" ]; then
             echo "     echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.zshrc && export PATH=\"$INSTALL_DIR:\$PATH\""
@@ -250,9 +250,9 @@ esac
 # 5. Verification
 if "$INSTALL_DIR/nomos" version >/dev/null 2>&1; then
     VERSION_STR="$("$INSTALL_DIR/nomos" version 2>/dev/null | head -n 1 || echo "nomos")"
-    echo "✨ Installation verified: $VERSION_STR ($INSTALL_DIR/nomos)"
+    echo "✓ Installation verified: $VERSION_STR ($INSTALL_DIR/nomos)"
 else
-    echo "✨ Installation complete! ($INSTALL_DIR/nomos)"
+    echo "✓ Installation complete! ($INSTALL_DIR/nomos)"
 fi
 
 echo ""

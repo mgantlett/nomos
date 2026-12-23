@@ -10,7 +10,7 @@ import (
 
 const (
 	dotGitSegmentName      = ".git"
-	gitTamperInterceptHead = "❌ [NOMOS INTERCEPT] Git Metadata & Hook Tamper Guard (Law 3 & Law 7): "
+	gitTamperInterceptHead = "✗ [NOMOS INTERCEPT] Git Metadata & Hook Tamper Guard (Law 3 & Law 7): "
 )
 
 var (

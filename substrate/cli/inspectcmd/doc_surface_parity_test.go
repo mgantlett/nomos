@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -61,5 +62,26 @@ func TestVerifyDocSurfaceParity_LiveRepoAndDriftRejection(t *testing.T) {
 	}
 	if lErr := inspectcmd.VerifyDocSurfaceParity(tmp, cat); lErr == nil {
 		t.Fatalf("expected VerifyDocSurfaceParity to reject drifted llms.txt")
+	}
+}
+
+func TestBrandAndInvDesign001Parity(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	emojiRe := regexp.MustCompile(`[\x{1F300}-\x{1FAFF}\x{26A0}-\x{26FF}\x{2705}\x{2728}\x{274C}\x{2139}]`)
+	dashRe := regexp.MustCompile(`[\x{2013}\x{2014}]`)
+	for _, rel := range []string{"install.sh", "uninstall.sh", "NOTICE", ".goreleaser.yaml", "CONTRIBUTING.md", ".github/PULL_REQUEST_TEMPLATE.md"} {
+		raw, rErr := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		if rErr != nil {
+			t.Fatalf("read %s: %v", rel, rErr)
+		}
+		if m := emojiRe.FindString(string(raw)); m != "" {
+			t.Errorf("%s contains decorative emoji %q", rel, m)
+		}
+		if m := dashRe.FindString(string(raw)); m != "" {
+			t.Errorf("%s contains Unicode dash %q", rel, m)
+		}
 	}
 }

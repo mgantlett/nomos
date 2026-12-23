@@ -91,12 +91,12 @@ func evaluateContainerReadOnlyGuard(p *HookPayload, pol SandboxPolicy) HookDecis
 	}
 	if p.CommandLine == "" {
 		if !IsReadOnlyTool(p.ToolName) {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Read-Only Policy Violation (Law 7): File mutation tool '%s' is prohibited in read-only mode.", p.ToolName))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Read-Only Policy Violation (Law 7): File mutation tool '%s' is prohibited in read-only mode.", p.ToolName))
 		}
 		return AllowDecision()
 	}
 	if isReadOnlyViolatingCommand(p.CommandLine) {
-		return DenyDecision("❌ [NOMOS INTERCEPT] Read-Only Policy Violation (Law 7): Mutating command or filesystem write is prohibited in read-only mode.")
+		return DenyDecision("✗ [NOMOS INTERCEPT] Read-Only Policy Violation (Law 7): Mutating command or filesystem write is prohibited in read-only mode.")
 	}
 	return AllowDecision()
 }
@@ -173,13 +173,13 @@ func checkAllowlistedInvocations(invs []ShellCommandInvocation, baseCwd string, 
 			continue
 		}
 		if HasInterpreterSubprocessEscape(inv) && !rawMatchesAllowedSubprocess(inv.Raw, allowed) {
-			return fmt.Sprintf("❌ [NOMOS INTERCEPT] Command Allowlist Violation (Law 7): Subprocess escape inside '%s' is not permitted.", inv.Exe)
+			return fmt.Sprintf("✗ [NOMOS INTERCEPT] Command Allowlist Violation (Law 7): Subprocess escape inside '%s' is not permitted.", inv.Exe)
 		}
 		fullCmd := normalizedInvocationText(inv)
 		realExe := filepath.Base(ResolveRealPathDeep(inv.Exe, baseCwd))
 		realCmd := strings.TrimSpace(realExe + " " + strings.Join(inv.Args, " "))
 		if !matchesCommandPrefixList(fullCmd, allowed) && !matchesCommandPrefixList(realCmd, allowed) {
-			return fmt.Sprintf("❌ [NOMOS INTERCEPT] Command Allowlist Violation (Law 7): Command '%s' is outside allowed_command_prefixes.", inv.Exe)
+			return fmt.Sprintf("✗ [NOMOS INTERCEPT] Command Allowlist Violation (Law 7): Command '%s' is outside allowed_command_prefixes.", inv.Exe)
 		}
 	}
 	return ""
@@ -197,15 +197,15 @@ func rawMatchesAllowedSubprocess(raw string, allowed []string) bool {
 
 func checkDenylistedInvocations(rawCmd string, invs []ShellCommandInvocation, denied []string) string {
 	if hasDenylistedDropRule(denied) && destructiveSQLTableRe.MatchString(rawCmd) {
-		return "❌ [NOMOS INTERCEPT] Command Denylist Violation (Law 7): Destructive DROP/TRUNCATE TABLE SQL equivalent is prohibited by denylist policy."
+		return "✗ [NOMOS INTERCEPT] Command Denylist Violation (Law 7): Destructive DROP/TRUNCATE TABLE SQL equivalent is prohibited by denylist policy."
 	}
 	for _, inv := range invs {
 		if matchesCommandPrefixList(normalizedInvocationText(inv), denied) {
-			return fmt.Sprintf("❌ [NOMOS INTERCEPT] Command Denylist Violation (Law 7): Denied command '%s' blocked across shell unwrapping.", inv.Exe)
+			return fmt.Sprintf("✗ [NOMOS INTERCEPT] Command Denylist Violation (Law 7): Denied command '%s' blocked across shell unwrapping.", inv.Exe)
 		}
 		if HasInterpreterSubprocessEscape(inv) {
 			if hit := findContainedPrefix(inv.Raw, denied); hit != "" {
-				return fmt.Sprintf("❌ [NOMOS INTERCEPT] Command Denylist Violation (Law 7): Subprocess invocation of denied command '%s' is prohibited.", hit)
+				return fmt.Sprintf("✗ [NOMOS INTERCEPT] Command Denylist Violation (Law 7): Subprocess invocation of denied command '%s' is prohibited.", hit)
 			}
 		}
 	}

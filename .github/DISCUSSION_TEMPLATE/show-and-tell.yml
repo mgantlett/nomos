@@ -3,7 +3,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### 🚀 Show & Tell
+        ### Show & Tell
         Share custom `nomos-plugin-*` binaries, polyglot `nomos.yaml` configurations, benchmark runs, or real-world agent shortcuts caught by `nomos verify`!
   - type: textarea
     id: showcase

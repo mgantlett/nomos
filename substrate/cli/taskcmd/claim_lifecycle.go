@@ -49,7 +49,7 @@ func AutoRenewDistributedClaim(repoRoot, taskKey string, extraPaths []string) {
 		ScopePaths: extraPaths,
 		TTLSeconds: cfg.Coordination.EffectiveClaimTTLSeconds(),
 	}); renErr != nil {
-		fmt.Fprintf(os.Stderr, "⚠️  Warning: distributed claim heartbeat renewal failed for %s: %v\n", taskKey, renErr)
+		fmt.Fprintf(os.Stderr, "!  Warning: distributed claim heartbeat renewal failed for %s: %v\n", taskKey, renErr)
 	}
 }
 
@@ -112,7 +112,7 @@ func AutoAcquireChoreClaimWithRetry(store task.TaskStore, repoRoot string, rec t
 			return &rec, nil
 		}
 		if rErr := AutoReleaseDistributedClaim(repoRoot, rec.Key, offline); rErr != nil {
-			fmt.Fprintf(os.Stderr, "⚠️  Warning: distributed claim rollback failed for %s: %v\n", rec.Key, rErr)
+			fmt.Fprintf(os.Stderr, "!  Warning: distributed claim rollback failed for %s: %v\n", rec.Key, rErr)
 		}
 		lastErr = sErr
 		if isTaskKeyCollisionErr(sErr) {

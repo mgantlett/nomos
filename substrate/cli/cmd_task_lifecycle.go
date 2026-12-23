@@ -132,11 +132,11 @@ func persistTaskCreateWithRetry(
 
 func renderCreatedTaskSummary(key, plane, title, twinOf string, deps []string) {
 	if twinOf != "" {
-		fmt.Printf("✨ %s %s (%s) - %s (twinned with %s)\n",
+		fmt.Printf("✓ %s %s (%s) - %s (twinned with %s)\n",
 			tui.UiSuccessStyle.Render("Created task:"), tui.StyleTaskKey(key), tui.StylePlane(plane),
 			tui.UiBoldValueStyle.Render(title), tui.StyleTaskKey(twinOf))
 	} else {
-		fmt.Printf("✨ %s %s (%s) - %s\n",
+		fmt.Printf("✓ %s %s (%s) - %s\n",
 			tui.UiSuccessStyle.Render("Created task:"), tui.StyleTaskKey(key), tui.StylePlane(plane),
 			tui.UiBoldValueStyle.Render(title))
 	}
@@ -279,7 +279,7 @@ func newTaskEditCmd() *cobra.Command {
 			if err := transitionStoredTaskPhase(key, task.StatusEdit, "EDIT"); err != nil {
 				return err
 			}
-			fmt.Printf("✏️  Task %s transitioned to %s phase\n", tui.StyleTaskKey(key), tui.StyleSemanticBadge("EDIT"))
+			fmt.Printf(" Task %s transitioned to %s phase\n", tui.StyleTaskKey(key), tui.StyleSemanticBadge("EDIT"))
 			tui.RenderPhaseTransitionNextActions(os.Stdout, types.PhaseEdit, key, "", "")
 			return nil
 		},
@@ -341,13 +341,13 @@ func newTaskAbortCmd() *cobra.Command {
 			}
 			taskcmd.RevokeActiveLease(key)
 			if cErr := taskcmd.AutoReleaseDistributedClaim(mgr.RepoRoot, key, offline); cErr != nil {
-				fmt.Fprintf(os.Stderr, "⚠️  Warning: distributed claim release failed for %s: %v\n", key, cErr)
+				fmt.Fprintf(os.Stderr, "!  Warning: distributed claim release failed for %s: %v\n", key, cErr)
 			}
 			mem.RemoveTaskTrapBuffer(mgr.RepoRoot, key)
 			if sErr := markTaskAbortedBestEffort(key); sErr != nil {
 				return sErr
 			}
-			fmt.Printf("🛑 Task %s %s\n", tui.StyleTaskKey(key), tui.UiWarnStyle.Render("aborted and pruned"))
+			fmt.Printf("✗ Task %s %s\n", tui.StyleTaskKey(key), tui.UiWarnStyle.Render("aborted and pruned"))
 			tui.RenderPhaseTransitionNextActions(os.Stdout, types.PhaseIdle, "", "", mgr.RepoRoot)
 			return nil
 		},
@@ -376,7 +376,7 @@ func markTaskAbortedBestEffort(key string) error {
 	}
 	if twinKey := strings.TrimSpace(t.TwinKey); twinKey != "" {
 		if twin, tErr := store.GetTask(twinKey); tErr == nil && twin != nil && !task.IsTerminalStatus(twin.Status) {
-			fmt.Fprintf(os.Stderr, "⚠️  Note: twin task %s remains %s; run 'nomos task abort %s' if superseded\n", twin.Key, twin.Status, twin.Key)
+			fmt.Fprintf(os.Stderr, "!  Note: twin task %s remains %s; run 'nomos task abort %s' if superseded\n", twin.Key, twin.Status, twin.Key)
 		}
 	}
 	return nil

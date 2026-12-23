@@ -106,7 +106,7 @@ func checkSinglePreToolPeerLock(resolved string) shellguard.HookDecision {
 		}
 		if MatchScopePathOverlap(relPath, c.ScopePaths) {
 			return shellguard.DenyDecision(fmt.Sprintf(
-				"❌ [Nomos Fleet Claim Lockout] '%s' overlaps active peer claim %s (%s/%s, TTL %s). Coordinate with %s or switch coordination.collision_policy to 'advisory'.",
+				"✗ [Nomos Fleet Claim Lockout] '%s' overlaps active peer claim %s (%s/%s, TTL %s). Coordinate with %s or switch coordination.collision_policy to 'advisory'.",
 				relPath, c.TaskKey, c.SeatID, c.Harness, c.RemainingTTL(now).Round(time.Second), c.SeatID,
 			))
 		}
@@ -142,7 +142,7 @@ func formatLowTTLAdvisory(c claims.ClaimEnvelope, now time.Time) string {
 	if rem <= 0 || rem >= lowClaimTTLThreshold {
 		return ""
 	}
-	return fmt.Sprintf("⚠️  [Nomos Lease TTL Advisory] Local claim %s expires in %s; run 'nomos task claim %s --renew'.", c.TaskKey, rem, c.TaskKey)
+	return fmt.Sprintf("!  [Nomos Lease TTL Advisory] Local claim %s expires in %s; run 'nomos task claim %s --renew'.", c.TaskKey, rem, c.TaskKey)
 }
 
 func formatPeerOverlapAdvisory(c claims.ClaimEnvelope, relPath string, fileExports []string, now time.Time) string {
@@ -156,7 +156,7 @@ func formatPeerOverlapAdvisory(c claims.ClaimEnvelope, relPath string, fileExpor
 	if len(symHits) > 0 {
 		symNote = fmt.Sprintf(" [symbols: %s]", strings.Join(symHits, ", "))
 	}
-	return fmt.Sprintf("⚠️  [Nomos Fleet Claim Advisory] %s overlaps active peer claim %s (%s/%s, TTL %s)%s",
+	return fmt.Sprintf("!  [Nomos Fleet Claim Advisory] %s overlaps active peer claim %s (%s/%s, TTL %s)%s",
 		relPath, c.TaskKey, c.SeatID, c.Harness, rem, symNote)
 }
 

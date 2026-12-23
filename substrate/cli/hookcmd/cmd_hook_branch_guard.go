@@ -42,7 +42,7 @@ func checkRedirectTargetAgainstTrunk(rawTarget, cwd string) shellguard.HookDecis
 		return shellguard.AllowDecision()
 	}
 	return shellguard.DenyDecision(fmt.Sprintf(
-		"❌ [NOMOS INTERCEPT] Hermetic Worktree Violation (Law 3): Shell redirect targeting protected trunk path '%s' (resolved: '%s') is prohibited. Write temporary output to '.tmp/' or execute inside an isolated '/worktrees/' task directory.",
+		"✗ [NOMOS INTERCEPT] Hermetic Worktree Violation (Law 3): Shell redirect targeting protected trunk path '%s' (resolved: '%s') is prohibited. Write temporary output to '.tmp/' or execute inside an isolated '/worktrees/' task directory.",
 		rawTarget, resolved,
 	))
 }
@@ -235,7 +235,7 @@ func evaluateBranchGuardControlPlaneLock(
 		return shellguard.AllowDecision()
 	case config.ControlPlaneLockDeny:
 		return shellguard.DenyDecision(fmt.Sprintf(
-			"❌ [NOMOS INTERCEPT] Control-Plane Self-Escalation Lock (ASC-LOCK-01, Law 7): Agent mutation of '%s' is prohibited under control_plane_lock=deny or strict_mode=true.",
+			"✗ [NOMOS INTERCEPT] Control-Plane Self-Escalation Lock (ASC-LOCK-01, Law 7): Agent mutation of '%s' is prohibited under control_plane_lock=deny or strict_mode=true.",
 			rawTarget,
 		))
 	default:
@@ -356,7 +356,7 @@ func emitPostCommitShieldReceipt(out io.Writer, branch string, branchCatches, di
 		return
 	}
 	if branchCatches == 0 && distilledPitfalls == 0 && isFirstCommit {
-		if _, err := fmt.Fprintf(out, "🛡️  Nomos: first verified commit on %s · run 'nomos status' anytime to view your Shield Scorecard\n", branch); err != nil {
+		if _, err := fmt.Fprintf(out, "[nomos]  Nomos: first verified commit on %s · run 'nomos status' anytime to view your Shield Scorecard\n", branch); err != nil {
 			return
 		}
 		return
@@ -368,7 +368,7 @@ func emitPostCommitShieldReceipt(out io.Writer, branch string, branchCatches, di
 	if distilledPitfalls > 0 {
 		parts = append(parts, fmt.Sprintf("%d lesson(s) saved to memory", distilledPitfalls))
 	}
-	if _, err := fmt.Fprintf(out, "🛡️  Nomos: verified commit on %s · %s (run 'nomos status' for Shield Scorecard)\n", branch, strings.Join(parts, " · ")); err != nil {
+	if _, err := fmt.Fprintf(out, "[nomos]  Nomos: verified commit on %s · %s (run 'nomos status' for Shield Scorecard)\n", branch, strings.Join(parts, " · ")); err != nil {
 		return
 	}
 }

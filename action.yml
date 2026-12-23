@@ -2,7 +2,7 @@ name: 'Nomos Zero-Trust PR Proof'
 description: 'Evaluate 58 deterministic Nomos quality gates, diff AST micro-mutation oracle, and seal a SHA-256 PR proof receipt.'
 branding:
   icon: 'shield'
-  color: 'blue'
+  color: 'gray-dark'
 
 inputs:
   base-ref:

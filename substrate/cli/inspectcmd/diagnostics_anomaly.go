@@ -190,7 +190,7 @@ func RenderTaskSyncAnomalyAlert(out io.Writer, repoRoot, taskKey string) {
 		return
 	}
 	saveAnomalyLedger(path, st)
-	fmt.Fprintf(out, "⚠️  %s %d anomaly event(s) recorded during %s (%s)\n    %s\n",
+	fmt.Fprintf(out, "!  %s %d anomaly event(s) recorded during %s (%s)\n    %s\n",
 		tui.UiWarnStyle.Render("Substrate Diagnostics:"), matchedCount, tui.StyleTaskKey(cleanTask), strings.Join(kinds, ", "),
 		tui.UiMutedStyle.Render("Inspect & export a scrubbed offline report: nomos issue \"Anomaly during "+cleanTask+"\""))
 }

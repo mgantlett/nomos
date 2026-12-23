@@ -200,7 +200,7 @@ func evaluateFileMutationGuard(p *shellguard.HookPayload, hermeticDir string) sh
 	}
 	baseCwd := shellguard.ResolveWorkspaceDir(p, hermeticDir)
 	if shellguard.IsDotGitInternalPath(p.TargetFile, baseCwd) {
-		return shellguard.DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Git Metadata Tamper Guard (Law 3 & Law 7): Direct file mutation targeting '.git' metadata ('%s') is strictly prohibited.", p.TargetFile))
+		return shellguard.DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Git Metadata Tamper Guard (Law 3 & Law 7): Direct file mutation targeting '.git' metadata ('%s') is strictly prohibited.", p.TargetFile))
 	}
 	resolved := shellguard.NormalizeCanonicalPath(p.TargetFile, baseCwd)
 	if isSystemRootPath(resolved) {

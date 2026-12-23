@@ -124,18 +124,18 @@ func formatBudgetCheckpointAdvisory(pct, elapsed, budgetSec int, critical bool, 
 	rem := max(budgetSec-elapsed, 0)
 	if style == AdvisoryStyleTerse {
 		if critical {
-			return fmt.Sprintf("🚨 [Nomos Budget] %d%% (%ds/%ds, %ds left): stop tuning, write deliverables to disk, finalize and run final verification now.", pct, elapsed, budgetSec, rem)
+			return fmt.Sprintf("! [Nomos Budget] %d%% (%ds/%ds, %ds left): stop tuning, write deliverables to disk, finalize and run final verification now.", pct, elapsed, budgetSec, rem)
 		}
-		return fmt.Sprintf("⏱️ [Nomos Budget] %d%% (%ds/%ds, %ds left): checkpoint working baseline now.", pct, elapsed, budgetSec, rem)
+		return fmt.Sprintf("[Nomos Budget] %d%% (%ds/%ds, %ds left): checkpoint working baseline now.", pct, elapsed, budgetSec, rem)
 	}
 	if critical {
 		return fmt.Sprintf(
-			"🚨 [Nomos Budget Radar] %d%% of session time budget elapsed (%ds / %ds, %ds remaining): STOP exploring, tuning, or benchmarking now - write all required deliverable files to disk, stop background scratch processes, and run final end-to-end verification immediately.",
+			"! [Nomos Budget Radar] %d%% of session time budget elapsed (%ds / %ds, %ds remaining): STOP exploring, tuning, or benchmarking now - write all required deliverable files to disk, stop background scratch processes, and run final end-to-end verification immediately.",
 			pct, elapsed, budgetSec, rem,
 		)
 	}
 	return fmt.Sprintf(
-		"⏱️ [Nomos Budget Radar] %d%% of session time budget elapsed (%ds / %ds, %ds remaining): commit or verify a working baseline artifact now and bound heavy commands with timeout.",
+		"[Nomos Budget Radar] %d%% of session time budget elapsed (%ds / %ds, %ds remaining): commit or verify a working baseline artifact now and bound heavy commands with timeout.",
 		pct, elapsed, budgetSec, rem,
 	)
 }
@@ -143,10 +143,10 @@ func formatBudgetCheckpointAdvisory(pct, elapsed, budgetSec int, critical bool, 
 func formatBudgetFinalDeadlineAdvisory(pct, elapsed, budgetSec int, style string) string {
 	rem := max(budgetSec-elapsed, 0)
 	if style == AdvisoryStyleTerse {
-		return fmt.Sprintf("🚨 [Nomos Final Deadline] %d%% (%ds/%ds, %ds left): timeout imminent - stop tuning, write deliverables to disk, exit now.", pct, elapsed, budgetSec, rem)
+		return fmt.Sprintf("! [Nomos Final Deadline] %d%% (%ds/%ds, %ds left): timeout imminent - stop tuning, write deliverables to disk, exit now.", pct, elapsed, budgetSec, rem)
 	}
 	return fmt.Sprintf(
-		"🚨 [Nomos Budget Final Deadline] %d%% of session time budget elapsed (%ds / %ds, %ds remaining): HARD TIMEOUT IMMINENT - abort all experiments and micro-optimizations immediately, persist your best working deliverable files to disk, and exit cleanly.",
+		"! [Nomos Budget Final Deadline] %d%% of session time budget elapsed (%ds / %ds, %ds remaining): HARD TIMEOUT IMMINENT - abort all experiments and micro-optimizations immediately, persist your best working deliverable files to disk, and exit cleanly.",
 		pct, elapsed, budgetSec, rem,
 	)
 }
@@ -154,20 +154,20 @@ func formatBudgetFinalDeadlineAdvisory(pct, elapsed, budgetSec int, style string
 func formatSlowStepTimeoutAdvisory(stepSec, remainingSec int, style string) string {
 	bound := max(remainingSec/2, 15)
 	if style == AdvisoryStyleTerse {
-		return fmt.Sprintf("⏱️ [Nomos Timeout Guard] Step took %ds (%ds left): wrap heavy commands in 'timeout %ds'.", stepSec, remainingSec, bound)
+		return fmt.Sprintf("[Nomos Timeout Guard] Step took %ds (%ds left): wrap heavy commands in 'timeout %ds'.", stepSec, remainingSec, bound)
 	}
 	return fmt.Sprintf(
-		"⏱️ [Nomos Slow-Step Timeout Radar] Previous shell command consumed %ds (%ds budget remaining): wrap subsequent heavy build, test, or solver commands in 'timeout %ds <cmd>' to prevent trial timeout.",
+		"[Nomos Slow-Step Timeout Radar] Previous shell command consumed %ds (%ds budget remaining): wrap subsequent heavy build, test, or solver commands in 'timeout %ds <cmd>' to prevent trial timeout.",
 		stepSec, remainingSec, bound,
 	)
 }
 
 func formatWorktreeChurnAdvisory(unverifiedCalls int, style string) string {
 	if style == AdvisoryStyleTerse {
-		return fmt.Sprintf("🧭 [Nomos Churn] %d unverified worktree calls: run 'nomos verify' now.", unverifiedCalls)
+		return fmt.Sprintf("-> [Nomos Churn] %d unverified worktree calls: run 'nomos verify' now.", unverifiedCalls)
 	}
 	return fmt.Sprintf(
-		"🧭 [Nomos Worktree Churn Radar] %d worktree tool calls elapsed since last verification: run 'nomos verify' now to catch AST, LOC, or complexity drift early.",
+		"-> [Nomos Worktree Churn Radar] %d worktree tool calls elapsed since last verification: run 'nomos verify' now to catch AST, LOC, or complexity drift early.",
 		unverifiedCalls,
 	)
 }
@@ -178,17 +178,17 @@ func formatHostHealthAdvisory(faultKey, standardMsg, style string) string {
 	}
 	switch faultKey {
 	case "egress_dns_offline":
-		return "🩺 [Nomos Host] Egress/DNS offline: use local cache or --offline."
+		return "[Nomos Host] Egress/DNS offline: use local cache or --offline."
 	case "apt_archive_mirror":
-		return "🩺 [Nomos Host] EOL Debian mirror: use archive.debian.org or installed runtimes."
+		return "[Nomos Host] EOL Debian mirror: use archive.debian.org or installed runtimes."
 	case "readonly_fs":
-		return "🩺 [Nomos Host] Read-only mount (EROFS): redirect outputs to /tmp or worktree."
+		return "[Nomos Host] Read-only mount (EROFS): redirect outputs to /tmp or worktree."
 	case "resource_exhausted":
-		return "🩺 [Nomos Host] Disk/RAM exhausted (ENOSPC/OOM): prune scratch and lower concurrency."
+		return "[Nomos Host] Disk/RAM exhausted (ENOSPC/OOM): prune scratch and lower concurrency."
 	default:
 		if strings.HasPrefix(faultKey, "missing_bin:") {
 			exe := strings.TrimPrefix(faultKey, "missing_bin:")
-			return fmt.Sprintf("🩺 [Nomos Host] Missing executable '%s': use installed runtime.", exe)
+			return fmt.Sprintf("[Nomos Host] Missing executable '%s': use installed runtime.", exe)
 		}
 		return standardMsg
 	}
@@ -196,9 +196,9 @@ func formatHostHealthAdvisory(faultKey, standardMsg, style string) string {
 
 func formatBedrockPacingAdvisory(relFile string, fanIn, unverified int, style string) string {
 	if style == AdvisoryStyleTerse {
-		return fmt.Sprintf("⚖️ [Nomos Bedrock Pacing] %d unverified steps after high-gravity edit (%s, FanIn=%d): run 'nomos verify' now.", unverified, relFile, fanIn)
+		return fmt.Sprintf("[Nomos Bedrock Pacing] %d unverified steps after high-gravity edit (%s, FanIn=%d): run 'nomos verify' now.", unverified, relFile, fanIn)
 	}
-	return fmt.Sprintf("⚖️ [Nomos Bedrock Mass Pacing] %d worktree steps elapsed since mutating high-gravity bedrock file %s (package FanIn=%d): run 'nomos verify' now before cascading further changes across callers.", unverified, relFile, fanIn)
+	return fmt.Sprintf("[Nomos Bedrock Mass Pacing] %d worktree steps elapsed since mutating high-gravity bedrock file %s (package FanIn=%d): run 'nomos verify' now before cascading further changes across callers.", unverified, relFile, fanIn)
 }
 
 func recordBedrockMutationIfHighFanIn(wsRoot, rel string, tr *HookSessionTrace) {

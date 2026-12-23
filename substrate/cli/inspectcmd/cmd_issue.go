@@ -97,7 +97,7 @@ func runIssueCommand(out io.Writer, opts *issueOptions, args []string) error {
 	issueURL := GenerateGitHubIssueURL(report)
 	if opts.dryRun {
 		renderIssueSummary(out, report)
-		fmt.Fprintf(out, "\n📋 Sanitized Markdown Payload:\n%s\n", FormatIssueMarkdown(report, issueURL))
+		fmt.Fprintf(out, "\nSanitized Markdown Payload:\n%s\n", FormatIssueMarkdown(report, issueURL))
 		return clearIfRequested(out, opts.clearHistory, status.RepoRoot)
 	}
 	writtenPath, err := writeSanitizedDiagnosticFile(opts.outputPath, FormatIssueMarkdown(report, issueURL))
@@ -118,7 +118,7 @@ func clearIfRequested(out io.Writer, clear bool, repoRoot string) error {
 	if err := ClearSubstrateAnomalies(repoRoot); err != nil {
 		return types.NewNomosError(types.ErrCodeBoundary, "failed clearing local anomaly ring buffer: %v", err)
 	}
-	fmt.Fprintln(out, "🧹 Cleared local substrate anomaly ring buffer.")
+	fmt.Fprintln(out, "Cleared local substrate anomaly ring buffer.")
 	return nil
 }
 
@@ -141,11 +141,11 @@ func writeSanitizedDiagnosticFile(outputPath, content string) (string, error) {
 func dispatchInteractiveBrowser(out io.Writer, opts *issueOptions, issueURL string) {
 	fi, statErr := os.Stdin.Stat()
 	if statErr != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
-		fmt.Fprintf(out, "\n🔒 Non-interactive shell detected; skipping automatic browser launch (Law 7).\n   Open manually if desired: %s\n", issueURL)
+		fmt.Fprintf(out, "\n[LOCK] Non-interactive shell detected; skipping automatic browser launch (Law 7).\n   Open manually if desired: %s\n", issueURL)
 		return
 	}
 	if !opts.autoYes {
-		fmt.Fprint(out, "👉 Open pre-filled GitHub issue in browser? [y/N]: ")
+		fmt.Fprint(out, "-> Open pre-filled GitHub issue in browser? [y/N]: ")
 		input, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		ans := strings.TrimSpace(strings.ToLower(input))
 		if err != nil || (ans != "y" && ans != "yes") {
@@ -154,10 +154,10 @@ func dispatchInteractiveBrowser(out io.Writer, opts *issueOptions, issueURL stri
 		}
 	}
 	if err := OpenBrowser(issueURL); err != nil {
-		fmt.Fprintf(out, "\n⚠️  Could not launch browser (%v). Open manually:\n  %s\n", err, issueURL)
+		fmt.Fprintf(out, "\n!  Could not launch browser (%v). Open manually:\n  %s\n", err, issueURL)
 		return
 	}
-	fmt.Fprintln(out, "🚀 Opened pre-filled GitHub issue in your browser.")
+	fmt.Fprintln(out, "-> Opened pre-filled GitHub issue in your browser.")
 }
 
 // BuildIssueReportFromStatus assembles a structured GitHub diagnostic report from the collected workspace status (@intent task_lifecycle_cli_spec.md).
@@ -245,14 +245,14 @@ func GenerateGitHubIssueURL(report *IssueReport) string {
 
 func renderIssueSummary(out io.Writer, report *IssueReport) {
 	rule := "────────────────────────────────────────────────────────────"
-	fmt.Fprintf(out, "🩺  Nomos Sanitized Diagnostic Report (Offline-First)\n%s\n", rule)
+	fmt.Fprintf(out, " Nomos Sanitized Diagnostic Report (Offline-First)\n%s\n", rule)
 	fmt.Fprintf(out, "  Title           : %s\n  Nomos Version   : %s (%s · %s)\n  Active Phase    : %s (%s)\n  Local Anomalies : %d recorded\n  Redactions      : <repo-root>, ~, branch names, tokens, URIs, cloud keys\n%s\n",
 		report.Title, report.NomosVersion, report.Platform, report.GoVersion, report.ActivePhase, report.BranchTopology, len(report.RecentAnomalies), rule)
 }
 
 func renderIssueOfflineReceipt(out io.Writer, report *IssueReport, writtenPath, issueURL string) {
 	renderIssueSummary(out, report)
-	fmt.Fprintf(out, "📄 Saved local report : %s (0600 · inspect before sharing)\n\n👉 How to submit (choose one):\n  1. Public GitHub  : %s\n     (or run: nomos issue %q --web)\n  2. Private Email  : Send %s to %s (no GitHub login required)\n",
+	fmt.Fprintf(out, "Saved local report : %s (0600 · inspect before sharing)\n\n-> How to submit (choose one):\n  1. Public GitHub  : %s\n     (or run: nomos issue %q --web)\n  2. Private Email  : Send %s to %s (no GitHub login required)\n",
 		writtenPath, issueURL, report.Title, writtenPath, PrivateDiagnosticEmail)
 }
 

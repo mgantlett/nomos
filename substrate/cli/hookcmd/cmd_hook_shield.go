@@ -47,7 +47,7 @@ func HandleShadowHookVerifyFailure(repoRoot, branch string, failCount int) bool 
 		mem.RecordShieldEvent(repoRoot, mem.ShieldCategoryTrunkGuard, "ShadowPreCommitTrunk", curBranch, "shadow: direct trunk commit observed")
 		failCount++
 	}
-	fmt.Fprintf(os.Stderr, "👁️  [Nomos Shadow Audit] Recorded %d counterfactual issue(s) without blocking commit (run 'nomos status' for 7-day bleed-rate digest)\n", max(1, failCount))
+	fmt.Fprintf(os.Stderr, " [Nomos Shadow Audit] Recorded %d counterfactual issue(s) without blocking commit (run 'nomos status' for 7-day bleed-rate digest)\n", max(1, failCount))
 	return true
 }
 

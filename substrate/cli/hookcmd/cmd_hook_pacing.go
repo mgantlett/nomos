@@ -119,7 +119,7 @@ func evaluateReadSpiralSearchCircuitBreakerWithMode(p *shellguard.HookPayload, h
 		return shellguard.AllowDecision()
 	}
 	return shellguard.DenyDecision(fmt.Sprintf(
-		"❌ [NOMOS PACING INTERCEPT] %d consecutive read/search calls with 0 source edits: broad search/directory exploration is paused. Read the exact target file slice if needed, apply your minimal fix hypothesis now, and verify with tests (1 edit resets search access).",
+		"✗ [NOMOS PACING INTERCEPT] %d consecutive read/search calls with 0 source edits: broad search/directory exploration is paused. Read the exact target file slice if needed, apply your minimal fix hypothesis now, and verify with tests (1 edit resets search access).",
 		tr.ConsecutiveReadCalls,
 	))
 }
@@ -205,18 +205,18 @@ func isExploratoryReadCall(p *shellguard.HookPayload) bool {
 func renderSpiralAdvisory(readCalls int, urgent, isTrunk bool, style string) string {
 	if isTrunk {
 		if style == advisoryStyleTerse {
-			return fmt.Sprintf("🧭 [Nomos Trunk Pacing] %d trunk read calls: synthesize findings or start an isolated worktree ('nomos task chore \"<title>\"').", readCalls)
+			return fmt.Sprintf("-> [Nomos Trunk Pacing] %d trunk read calls: synthesize findings or start an isolated worktree ('nomos task chore \"<title>\"').", readCalls)
 		}
 		if urgent {
-			return fmt.Sprintf("🧭 [Nomos Trunk Pacing Advisory] %d consecutive exploratory reads on trunk: stop passive exploration and either synthesize your findings now or provision an isolated worktree via 'nomos task chore \"<title>\"' (or 'nomos task start <KEY> --edit').", readCalls)
+			return fmt.Sprintf("-> [Nomos Trunk Pacing Advisory] %d consecutive exploratory reads on trunk: stop passive exploration and either synthesize your findings now or provision an isolated worktree via 'nomos task chore \"<title>\"' (or 'nomos task start <KEY> --edit').", readCalls)
 		}
-		return fmt.Sprintf("🧭 [Nomos Trunk Pacing Advisory] %d consecutive exploratory reads on trunk: converge on a concrete answer or provision an isolated worktree via 'nomos task chore \"<title>\"' before reading further.", readCalls)
+		return fmt.Sprintf("-> [Nomos Trunk Pacing Advisory] %d consecutive exploratory reads on trunk: converge on a concrete answer or provision an isolated worktree via 'nomos task chore \"<title>\"' before reading further.", readCalls)
 	}
 	if style == advisoryStyleTerse {
-		return fmt.Sprintf("🧭 [Nomos Pacing] %d read calls without edit: apply a minimal fix and run tests now.", readCalls)
+		return fmt.Sprintf("-> [Nomos Pacing] %d read calls without edit: apply a minimal fix and run tests now.", readCalls)
 	}
 	if urgent {
-		return fmt.Sprintf("🧭 [Nomos Pacing Advisory] %d consecutive read/search calls without a source edit: stop passive reading, apply your best minimal fix hypothesis now, and run tests to verify.", readCalls)
+		return fmt.Sprintf("-> [Nomos Pacing Advisory] %d consecutive read/search calls without a source edit: stop passive reading, apply your best minimal fix hypothesis now, and run tests to verify.", readCalls)
 	}
-	return fmt.Sprintf("🧭 [Nomos Pacing Advisory] %d consecutive read/search calls without a source edit: formulate a minimal draft edit now and validate iteratively with tests.", readCalls)
+	return fmt.Sprintf("-> [Nomos Pacing Advisory] %d consecutive read/search calls without a source edit: formulate a minimal draft edit now and validate iteratively with tests.", readCalls)
 }

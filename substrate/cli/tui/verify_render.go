@@ -133,7 +133,7 @@ func RenderImpactMap(out io.Writer, rep *impact.WorkspaceImpactReport) {
 			if len(b.Symbols) > 0 {
 				syms = " [" + strings.Join(b.Symbols, ", ") + "]"
 			}
-			fmt.Fprintf(out, "    • [%s] %s — %s%s\n", UiLabelStyle.Render(b.Category), UiBoldValueStyle.Render(b.File), UiMutedStyle.Render(b.Summary), UiValueStyle.Render(syms))
+			fmt.Fprintf(out, "    • [%s] %s - %s%s\n", UiLabelStyle.Render(b.Category), UiBoldValueStyle.Render(b.File), UiMutedStyle.Render(b.Summary), UiValueStyle.Render(syms))
 		}
 	}
 	if len(rep.FederatedImpacts) > 0 {

@@ -3,7 +3,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### 💡 Early Gate, Language Probe, or Workflow Idea
+        ### Early Gate, Language Probe, or Workflow Idea
         Explore new AST verification rules, polyglot compiler/coverage probes, or agent lifecycle hooks with the community before drafting a formal [Invariant Proposal Issue](https://github.com/mgantlett/nomos/issues/new?template=02_invariant_proposal.yml).
   - type: dropdown
     id: area

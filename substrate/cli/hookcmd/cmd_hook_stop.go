@@ -156,7 +156,7 @@ func evaluateUnconfiguredContainerStop(wsRoot, traceKey string, tr *HookSessionT
 	return shellguard.HookDecision{
 		Decision: hookDecisionBlock,
 		Reason: fmt.Sprintf(
-			"❌ [Nomos Anti-Phantom Gate (attempt %d/%d)] Workspace '%s' modified %d source file(s) without a passing post-edit execution run. Execute and verify your modified program, CLI, or tests against real inputs before ending your turn (Law 2).",
+			"✗ [Nomos Anti-Phantom Gate (attempt %d/%d)] Workspace '%s' modified %d source file(s) without a passing post-edit execution run. Execute and verify your modified program, CLI, or tests against real inputs before ending your turn (Law 2).",
 			tr.StopBlockStrikes, maxUnconfiguredContainerStopBlocks, filepath.Base(wsRoot), len(tr.MutatedFiles),
 		),
 	}
@@ -197,9 +197,9 @@ func resolveContainerStopLimit(wsRoot string, containerSandbox bool) int {
 }
 
 func buildBehavioralStopDecision(wsRoot string, fileCount, strike, maxBlocks int, containerSandbox bool) shellguard.HookDecision {
-	strikePrefix := "❌ [Nomos Anti-Phantom Gate]"
+	strikePrefix := "✗ [Nomos Anti-Phantom Gate]"
 	if containerSandbox {
-		strikePrefix = fmt.Sprintf("❌ [Nomos Anti-Phantom Gate (attempt %d/%d)]", strike, maxBlocks)
+		strikePrefix = fmt.Sprintf("✗ [Nomos Anti-Phantom Gate (attempt %d/%d)]", strike, maxBlocks)
 	}
 	return shellguard.HookDecision{
 		Decision: hookDecisionBlock,
@@ -211,9 +211,9 @@ func buildBehavioralStopDecision(wsRoot string, fileCount, strike, maxBlocks int
 }
 
 func buildUnverifiedStopDecision(wsRoot, branchLabel string, fileCount, strike, maxBlocks int, containerSandbox bool, radarNote string) shellguard.HookDecision {
-	strikePrefix := "❌ [Nomos Anti-Phantom Gate]"
+	strikePrefix := "✗ [Nomos Anti-Phantom Gate]"
 	if containerSandbox {
-		strikePrefix = fmt.Sprintf("❌ [Nomos Anti-Phantom Gate (attempt %d/%d)]", strike, maxBlocks)
+		strikePrefix = fmt.Sprintf("✗ [Nomos Anti-Phantom Gate (attempt %d/%d)]", strike, maxBlocks)
 	}
 	reason := fmt.Sprintf(
 		"%s Active worktree '%s' has %d modified file(s) without a clean post-edit verification pass. Run 'nomos verify' inside the worktree before ending your turn (Law 2).",
@@ -302,7 +302,7 @@ func evaluateContainerStopHook(p *shellguard.HookPayload) shellguard.HookDecisio
 	if fault != "" {
 		return shellguard.HookDecision{
 			Decision: hookDecisionBlock,
-			Reason:   fmt.Sprintf("❌ [Nomos Anti-Phantom Gate] Cannot complete turn with broken or non-compliant workspace artifact: %s", fault),
+			Reason:   fmt.Sprintf("✗ [Nomos Anti-Phantom Gate] Cannot complete turn with broken or non-compliant workspace artifact: %s", fault),
 		}
 	}
 	return shellguard.AllowDecision()

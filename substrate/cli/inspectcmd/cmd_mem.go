@@ -296,13 +296,13 @@ func emitDismissResult(out io.Writer, dismissed []*mem.Memory, staleRepoID strin
 		return writeIndentedJSON(out, dismissed)
 	}
 	if len(dismissed) == 0 && staleRepoID != "" {
-		fmt.Fprintf(out, "✅ %s in %s\n",
+		fmt.Fprintf(out, "✓ %s in %s\n",
 			tui.UiSuccessStyle.Render("Zero stale filesystem-scoped memories found"),
 			tui.UiSubstrateStyle.Render(staleRepoID))
 		return nil
 	}
 	for _, rec := range dismissed {
-		fmt.Fprintf(out, "🗃️  %s #%d [%s/%s] (%s)\n",
+		fmt.Fprintf(out, " %s #%d [%s/%s] (%s)\n",
 			tui.UiSuccessStyle.Render("Dismissed memory"), rec.ID,
 			tui.UiSubstrateStyle.Render(rec.RepoID), tui.UiValueStyle.Render(rec.Topic),
 			tui.UiMutedStyle.Render(string(rec.Status)))

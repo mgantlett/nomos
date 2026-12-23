@@ -248,20 +248,20 @@ func evaluateVerifiedHostHealthWithStyle(p *shellguard.HookPayload, hermeticDir,
 func classifyHostHealthFault(respText, cmdLine string) (string, string) {
 	lower := strings.ToLower(respText)
 	if hasAnySubstring(lower, "temporary failure in name resolution", "could not resolve host", "network is unreachable", "name or service not known") {
-		return "egress_dns_offline", "🩺 [Nomos Verified Host State] Network egress or DNS resolution is unavailable: avoid remote downloads and use local cached wheels, vendor directories, or offline flags (--offline / --no-index)."
+		return "egress_dns_offline", "[Nomos Verified Host State] Network egress or DNS resolution is unavailable: avoid remote downloads and use local cached wheels, vendor directories, or offline flags (--offline / --no-index)."
 	}
 	if hasAnySubstring(lower, "deb.debian.org", "security.debian.org") && hasAnySubstring(lower, "does not have a release file", "404  not found", "404 not found") {
-		return "apt_archive_mirror", "🩺 [Nomos Verified Host State] Container APT sources target an archived EOL Debian mirror: rewrite /etc/apt/sources.list to archive.debian.org with Acquire::Check-Valid-Until \"false\" or use installed language toolchains."
+		return "apt_archive_mirror", "[Nomos Verified Host State] Container APT sources target an archived EOL Debian mirror: rewrite /etc/apt/sources.list to archive.debian.org with Acquire::Check-Valid-Until \"false\" or use installed language toolchains."
 	}
 	if hasAnySubstring(lower, "read-only file system", "erofs") {
-		return "readonly_fs", "🩺 [Nomos Verified Host State] Target mount is read-only (EROFS): redirect scratch, cache, and build outputs to writable /tmp or the active worktree."
+		return "readonly_fs", "[Nomos Verified Host State] Target mount is read-only (EROFS): redirect scratch, cache, and build outputs to writable /tmp or the active worktree."
 	}
 	if hasAnySubstring(lower, "no space left on device", "enospc", "cannot allocate memory") {
-		return "resource_exhausted", "🩺 [Nomos Verified Host State] Host disk or memory exhaustion detected (ENOSPC/OOM): clean temporary build artifacts and bound worker concurrency before retrying."
+		return "resource_exhausted", "[Nomos Verified Host State] Host disk or memory exhaustion detected (ENOSPC/OOM): clean temporary build artifacts and bound worker concurrency before retrying."
 	}
 	if strings.TrimSpace(cmdLine) != "" && hasAnySubstring(lower, "command not found", "executable file not found") {
 		exe := extractPrimaryCommandToken(cmdLine)
-		return "missing_bin:" + exe, fmt.Sprintf("🩺 [Nomos Verified Host State] Executable '%s' is not installed on PATH: switch to an available runtime (e.g. python3, sh, go) or install the package before retrying.", exe)
+		return "missing_bin:" + exe, fmt.Sprintf("[Nomos Verified Host State] Executable '%s' is not installed on PATH: switch to an available runtime (e.g. python3, sh, go) or install the package before retrying.", exe)
 	}
 	return "", ""
 }

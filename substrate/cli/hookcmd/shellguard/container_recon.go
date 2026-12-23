@@ -36,7 +36,7 @@ func FormatContainerRuntimeBrief(workDir string, budgetSec int, rootVersion stri
 		ver = "v4"
 	}
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("🛡️ Nomos Container Runtime Handshake (%s · zero-footprint sandbox)\n", ver))
+	b.WriteString(fmt.Sprintf("[nomos] Nomos Container Runtime Handshake (%s · zero-footprint sandbox)\n", ver))
 	b.WriteString(fmt.Sprintf("  Working Dir       : %s\n", cleanDir))
 	if entries := summarizeReconDirEntries(cleanDir); entries != "" {
 		b.WriteString(fmt.Sprintf("  Workspace Entries : %s\n", entries))

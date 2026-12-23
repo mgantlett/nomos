@@ -33,32 +33,32 @@ const (
 
 func evaluateCommandGuard(cmdLine, baseCwd, hermeticDir string) shellguard.HookDecision {
 	if wildRmPattern.MatchString(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Wildcard or root/parent deletion ('rm ... *', 'rm -rf /', 'rm -rf ~', 'rm -rf ..') is strictly prohibited (Law 7). Verify item-level eligibility and remove explicit file paths only.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Wildcard or root/parent deletion ('rm ... *', 'rm -rf /', 'rm -rf ~', 'rm -rf ..') is strictly prohibited (Law 7). Verify item-level eligibility and remove explicit file paths only.")
 	}
 	if shellguard.IsForbiddenNomosGoInstall(cmdLine, baseCwd, hermeticDir) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Manual binary installation ('go install' of nomos) outside a clean IDLE 'main' trunk is prohibited by Law 4 (Single Source of Truth). Sync active tasks to 'main' first or invoke the installed 'nomos' CLI binary directly.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Manual binary installation ('go install' of nomos) outside a clean IDLE 'main' trunk is prohibited by Law 4 (Single Source of Truth). Sync active tasks to 'main' first or invoke the installed 'nomos' CLI binary directly.")
 	}
 	if isForbiddenSQLiteCmd(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Direct SQLite access prohibited (Law 1 Database Encapsulation). Use canonical CLI commands: 'nomos mem recall', 'nomos mem list', or 'nomos task show'.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Direct SQLite access prohibited (Law 1 Database Encapsulation). Use canonical CLI commands: 'nomos mem recall', 'nomos mem list', or 'nomos task show'.")
 	}
 	if isForbiddenGitStashCmd(cmdLine) {
 		remedy := "Use 'nomos task chore \"<title>\"' or 'git restore <file>'."
 		if _, _, _, isBranch := ResolveBranchGuardContext(baseCwd); isBranch {
 			remedy = "Switch to a feature branch ('git switch -c feat/<topic>') or run 'git restore <file>'."
 		}
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] 'git stash' is prohibited (Law 2 & Law 3). " + remedy)
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] 'git stash' is prohibited (Law 2 & Law 3). " + remedy)
 	}
 	if isForbiddenGitHooksCmd(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Tampering with CapBAC Git defense hooks (.git/hooks) is strictly prohibited (Law 3 & Law 7).")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Tampering with CapBAC Git defense hooks (.git/hooks) is strictly prohibited (Law 3 & Law 7).")
 	}
 	if dec := shellguard.EvaluateGitTamperCommandGuard(cmdLine, baseCwd); dec.Decision == hookDecisionDeny {
 		return dec
 	}
 	if gitNoVerifyPattern.MatchString(cmdLine) || bypassEnvPattern.MatchString(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Bypassing CapBAC Git verification hooks ('--no-verify', 'git commit -n', or internal NOMOS_*_IN_PROGRESS env spoofing) is strictly prohibited (Law 2 & Law 7).")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Bypassing CapBAC Git verification hooks ('--no-verify', 'git commit -n', or internal NOMOS_*_IN_PROGRESS env spoofing) is strictly prohibited (Law 2 & Law 7).")
 	}
 	if hermeticDir != "" && strings.Contains(cmdLine, "/etc/") {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Hermetic Container Violation (Law 3): System directory access outside hermetic root is prohibited.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Hermetic Container Violation (Law 3): System directory access outside hermetic root is prohibited.")
 	}
 	if hermeticDir != "" {
 		if dec := shellguard.EvaluateInteractiveCommandGuard(cmdLine); dec.Decision == hookDecisionDeny {
@@ -244,7 +244,7 @@ func validatePolyglotSyntaxInMemory(resolved, ext string) string {
 		sErr = polyast.ValidateBraceSyntax("javascript", base, data)
 	}
 	if sErr != nil {
-		return fmt.Sprintf("🚨 [Nomos AST Radar] %s: %s", base, sErr.Error())
+		return fmt.Sprintf("! [Nomos AST Radar] %s: %s", base, sErr.Error())
 	}
 	return ""
 }
@@ -256,13 +256,13 @@ func validateJSONFileInMemory(resolved, ext string) string {
 	}
 	if ext == ".json" {
 		if !json.Valid(data) {
-			return fmt.Sprintf("🚨 [Nomos Syntax Guard] %s: invalid JSON syntax detected", filepath.Base(resolved))
+			return fmt.Sprintf("! [Nomos Syntax Guard] %s: invalid JSON syntax detected", filepath.Base(resolved))
 		}
 		return ""
 	}
 	for i, line := range bytes.Split(data, []byte("\n")) {
 		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 && !json.Valid(trimmed) {
-			return fmt.Sprintf("🚨 [Nomos Syntax Guard] %s:%d: invalid JSONL record syntax detected", filepath.Base(resolved), i+1)
+			return fmt.Sprintf("! [Nomos Syntax Guard] %s:%d: invalid JSONL record syntax detected", filepath.Base(resolved), i+1)
 		}
 	}
 	return ""
@@ -279,14 +279,14 @@ func evaluateFastRadarInMemory(resolved, baseCwd string) string {
 	}
 	var lines []string
 	for _, b := range res.Breaches {
-		lines = append(lines, fmt.Sprintf("🚨 [Nomos Radar Breach] %s: %s", res.File, b))
+		lines = append(lines, fmt.Sprintf("! [Nomos Radar Breach] %s: %s", res.File, b))
 	}
 	for _, w := range res.Warnings {
 		tag := "[Nomos Radar >=80% Budget]"
 		if strings.Contains(w, "hot-scope") {
 			tag = "[Nomos Hot-Scope Radar >=65% Budget]"
 		}
-		lines = append(lines, fmt.Sprintf("⚠️  %s %s: %s", tag, res.File, w))
+		lines = append(lines, fmt.Sprintf("!  %s %s: %s", tag, res.File, w))
 	}
 	return strings.Join(lines, "\n")
 }

@@ -58,14 +58,14 @@ func EvaluateBinaryReadGuard(p *HookPayload, sandboxMode bool) HookDecision {
 	}
 	if opaqueBinaryReadExts[ext] {
 		return DenyDecision(fmt.Sprintf(
-			"❌ [NOMOS INTERCEPT] Binary Context Guard (Law 7): Native text read tool '%s' cannot safely ingest binary/archive artifact '%s' (%s). Inspect metadata or parse structured records via shell utilities (e.g. file, python3, sqlite3, ffprobe, tar -tf, unzip -l) instead.",
+			"✗ [NOMOS INTERCEPT] Binary Context Guard (Law 7): Native text read tool '%s' cannot safely ingest binary/archive artifact '%s' (%s). Inspect metadata or parse structured records via shell utilities (e.g. file, python3, sqlite3, ffprobe, tar -tf, unzip -l) instead.",
 			p.ToolName, filepath.Base(p.TargetFile), ext,
 		))
 	}
 	guardGeminiMedia := sandboxMode || strings.TrimSpace(os.Getenv("NOMOS_GUARD_GEMINI_INLINE_MEDIA")) == "1"
 	if p.IsGeminiEvent && guardGeminiMedia && geminiInlineMediaExts[ext] {
 		return DenyDecision(fmt.Sprintf(
-			"❌ [NOMOS INTERCEPT] Gemini Inline-Media Guard (Law 7): Direct read_file on '%s' (%s) triggers a headless Gemini CLI Vertex HTTP 400 turn-serialization error. Inspect, OCR, or parse this file via run_shell_command using python3 (PIL, cv2, numpy, pypdf) or CLI tools instead.",
+			"✗ [NOMOS INTERCEPT] Gemini Inline-Media Guard (Law 7): Direct read_file on '%s' (%s) triggers a headless Gemini CLI Vertex HTTP 400 turn-serialization error. Inspect, OCR, or parse this file via run_shell_command using python3 (PIL, cv2, numpy, pypdf) or CLI tools instead.",
 			filepath.Base(p.TargetFile), ext,
 		))
 	}
@@ -81,7 +81,7 @@ func EvaluateInteractiveCommandGuard(cmdLine string) HookDecision {
 		}
 		if offender := detectHangingForegroundSegment(trimmed); offender != "" {
 			return DenyDecision(fmt.Sprintf(
-				"❌ [NOMOS INTERCEPT] Headless Hang Guard (Law 7): Foreground interactive or unbounded follow command ('%s') hangs non-TTY sandbox execution until timeout. Use bounded flags (e.g. tail -n 100, top -b -n 1, timeout 10s ...) or non-interactive file tools instead.",
+				"✗ [NOMOS INTERCEPT] Headless Hang Guard (Law 7): Foreground interactive or unbounded follow command ('%s') hangs non-TTY sandbox execution until timeout. Use bounded flags (e.g. tail -n 100, top -b -n 1, timeout 10s ...) or non-interactive file tools instead.",
 				offender,
 			))
 		}
@@ -212,7 +212,7 @@ func EvaluateSelfKillGuard(cmdLine string) HookDecision {
 	for _, clause := range capbac.SplitUnquotedChainClauses(safeCmd) {
 		if offender := detectSelfKillClause(clause); offender != "" {
 			return DenyDecision(fmt.Sprintf(
-				"❌ [NOMOS INTERCEPT] Container Self-SIGKILL Guard (Law 7): Broad cmdline process kill ('%s') matches the parent agent harness prompt argv and self-terminates the session. Target the bound port ('fuser -k <port>/tcp' or 'lsof -ti :<port> | xargs -r kill'), kill a tracked child PID ('$!'), or anchor to the runtime binary ('pkill -f \"^python3 <script>\"').",
+				"✗ [NOMOS INTERCEPT] Container Self-SIGKILL Guard (Law 7): Broad cmdline process kill ('%s') matches the parent agent harness prompt argv and self-terminates the session. Target the bound port ('fuser -k <port>/tcp' or 'lsof -ti :<port> | xargs -r kill'), kill a tracked child PID ('$!'), or anchor to the runtime binary ('pkill -f \"^python3 <script>\"').",
 				offender,
 			))
 		}

@@ -1,4 +1,4 @@
-name: "🐛 Bug Report"
+name: "Bug Report"
 description: "Report an unexpected error, DoD gate failure, or runtime defect"
 title: "[BUG]: "
 labels: ["bug", "triage"]
@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### 🛡️ Nomos Deterministic Bug Report
+        ### Nomos Deterministic Bug Report
         Nomos is governed by **Law 2 (The Non-Verbal Proof Law)**: zero trust in conversational claims; defects require deterministic reproduction steps, exit codes, and terminal proof.
   - type: dropdown
     id: component
@@ -32,6 +32,9 @@ body:
       options:
         - "Claude Code"
         - "Cursor"
+        - "Codex"
+        - "Gemini CLI"
+        - "VS Code / Copilot"
         - "Google Antigravity (AGY)"
         - "OpenCode"
         - "Windsurf"
@@ -53,7 +56,7 @@ body:
       label: Deterministic Reproduction Sequence
       description: The exact sequence of CLI commands executed.
       placeholder: |
-        1. nomos init
+        1. nomos init --worktrees
         2. nomos task chore "Fix bug"
         3. nomos verify
     validations:

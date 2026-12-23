@@ -212,7 +212,7 @@ func verifyCoupledPairUnion(pc *coupledPairContext) (*verify.PipelineReport, []s
 	if err := taskcmd.VerifyTaskBoundObligations(scratchPath, pc.subTask); err != nil {
 		return nil, nil, nil, err
 	}
-	fmt.Printf("🔍 %s %s %s\n",
+	fmt.Printf("-> %s %s %s\n",
 		tui.UiSuccessStyle.Render("Coupled Union DoD Verification Succeeded:"),
 		tui.UiBoldValueStyle.Render(fmt.Sprintf("%d/%d gates passed", report.GatesPassed, report.GatesTotal)),
 		tui.UiMutedStyle.Render(fmt.Sprintf("(%s + %s)", pc.intTask.Key, pc.subTask.Key)))
@@ -273,7 +273,7 @@ func completeCoupledPairMetadata(pc *coupledPairContext, report *verify.Pipeline
 		return err
 	}
 	if _, pErr := promoteUnblockedTasks(pc.store); pErr != nil {
-		fmt.Fprintf(os.Stderr, "⚠️  Warning: failed promoting unblocked tasks: %v\n", pErr)
+		fmt.Fprintf(os.Stderr, "!  Warning: failed promoting unblocked tasks: %v\n", pErr)
 	}
 	completeMTPOSync(pc.mgr.RepoRoot, pc.intTask.Key)
 	completeMTPOSync(pc.mgr.RepoRoot, pc.subTask.Key)
@@ -364,10 +364,10 @@ func recordReleaseReceiptForSHA(in releaseReceiptInput) {
 	}
 
 	if noteErr := task.RecordReleaseNote(in.repoRoot, "", payload); noteErr != nil {
-		fmt.Printf("⚠️  %s %v\n", tui.UiWarnStyle.Render("Warning: failed recording git note release receipt:"), noteErr)
+		fmt.Printf("!  %s %v\n", tui.UiWarnStyle.Render("Warning: failed recording git note release receipt:"), noteErr)
 		return
 	}
-	fmt.Printf("📜 %s %s\n",
+	fmt.Printf("%s %s\n",
 		tui.UiSuccessStyle.Render("Cryptographic release receipt recorded in Git Notes"),
 		tui.UiMutedStyle.Render("(refs/notes/nomos/releases)"))
 	announceTaskSyncShieldSaves(in.key, preTrunkCatches, deflections)
@@ -393,5 +393,5 @@ func announceTaskSyncShieldSaves(key string, catches, deflections int) {
 	if deflections > 0 {
 		parts = append(parts, fmt.Sprintf("%d Mneme pitfall(s) deflected", deflections))
 	}
-	fmt.Printf("🛡️  %s %s %s\n", tui.UiSuccessStyle.Render("Nomos Shield:"), strings.Join(parts, " · "), tui.UiMutedStyle.Render("("+key+")"))
+	fmt.Printf("[nomos]  %s %s %s\n", tui.UiSuccessStyle.Render("Nomos Shield:"), strings.Join(parts, " · "), tui.UiMutedStyle.Render("("+key+")"))
 }

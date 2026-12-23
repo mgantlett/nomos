@@ -3,7 +3,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### 💬 Nomos Setup & Workflow Q&A
+        ### Nomos Setup & Workflow Q&A
         Ask questions about `nomos init`, `nomos.yaml` governance tuning, brownfield onboarding, or coding-agent hook integration. *(For reproducible runtime defects, please open a [Bug Report Issue](https://github.com/mgantlett/nomos/issues/new?template=01_bug_report.yml) instead.)*
   - type: dropdown
     id: agent
@@ -25,7 +25,7 @@ body:
     attributes:
       label: Environment & Nomos Version
       description: Output of `nomos version` and target language stack (e.g. Go, TypeScript, Python, Rust).
-      placeholder: "e.g., macOS arm64, Nomos v4.16.0, TypeScript + Go monorepo"
+      placeholder: "e.g., macOS arm64, Nomos v4.50.5, TypeScript + Go monorepo"
     validations:
       required: false
   - type: textarea

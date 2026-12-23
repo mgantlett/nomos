@@ -263,24 +263,24 @@ func renderHandoffSummary(out io.Writer, env *claims.ClaimEnvelope) {
 		diagCount = len(env.Handoff.LastVerifyDiagnostics)
 		hypCount = len(env.Handoff.FailedHypotheses)
 	}
-	fmt.Fprintf(out, "📦 Handed off %s (ref: %s, commit: %s, diagnostics: %d, hypotheses: %d)\n",
+	fmt.Fprintf(out, "Handed off %s (ref: %s, commit: %s, diagnostics: %d, hypotheses: %d)\n",
 		tui.StyleTaskKey(env.TaskKey), env.HandoffRef, sha, diagCount, hypCount)
 }
 
 func renderTakeoverBrief(out io.Writer, key, wtPath, repoRoot string, res *claims.TakeoverResult) {
-	fmt.Fprintf(out, "🤝 Took over %s into %s (seat: %s, harness: %s)\n",
+	fmt.Fprintf(out, "Took over %s into %s (seat: %s, harness: %s)\n",
 		tui.StyleTaskKey(key), wtPath, res.Envelope.SeatID, res.Envelope.Harness)
 	if res.Forced {
-		fmt.Fprintf(out, "  ⚠️  Forced override of %q (reason: %s)\n", res.Envelope.PreviousHolder, res.Envelope.ForceReason)
+		fmt.Fprintf(out, "  !  Forced override of %q (reason: %s)\n", res.Envelope.PreviousHolder, res.Envelope.ForceReason)
 	}
 	if res.PreviousHandoff != nil {
-		fmt.Fprintf(out, "  📌 Handoff SHA: %s · Prior CapBAC budget remaining: %d\n",
+		fmt.Fprintf(out, "  Handoff SHA: %s · Prior CapBAC budget remaining: %d\n",
 			res.PreviousHandoff.CheckpointSHA, res.PreviousHandoff.RemainingStepBudget)
 		for _, d := range res.PreviousHandoff.LastVerifyDiagnostics {
-			fmt.Fprintf(out, "  🧪 Diagnostic: %s\n", d)
+			fmt.Fprintf(out, "  Diagnostic: %s\n", d)
 		}
 		for _, h := range res.PreviousHandoff.FailedHypotheses {
-			fmt.Fprintf(out, "  🧭 Hypothesis: %s\n", h)
+			fmt.Fprintf(out, "  -> Hypothesis: %s\n", h)
 		}
 	}
 	tui.RenderPhaseTransitionNextActions(out, types.PhaseEdit, key, wtPath, repoRoot)

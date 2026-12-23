@@ -332,16 +332,16 @@ func distillAndMaintainOnSyncContent(repoRoot, wtPath, key, wtContent string, to
 	}
 	if tr := hookcmd.LoadHookSessionTrace(wtPath); tr != nil && len(tr.MutatedFiles) > 0 {
 		if deadEnds, deErr := mem.RecordRolledBackDeadEnds(repoRoot, key, tr.MutatedFiles, touchedFiles, wtContent); deErr == nil && deadEnds > 0 {
-			fmt.Printf("🧠 Nomos Learn: recorded %d rolled-back dead-end(s) into local Mneme\n", deadEnds)
+			fmt.Printf("Nomos Learn: recorded %d rolled-back dead-end(s) into local Mneme\n", deadEnds)
 		}
 	}
 	if patterns, pErr := mem.DistillVerifiedPattern(repoRoot, key, wtContent, touchedFiles); pErr == nil && patterns > 0 {
-		fmt.Printf("🧠 Nomos Learn: distilled %d verified structural pattern(s) into local Mneme\n", patterns)
+		fmt.Printf("Nomos Learn: distilled %d verified structural pattern(s) into local Mneme\n", patterns)
 	}
 	mem.RecordShieldEvent(repoRoot, mem.ShieldCategoryVerifiedCommit, "task-sync", hookcmd.ResolveTaskShieldBranch("", key), key)
 	runAutomaticSubstrateMaintenance(repoRoot, true)
 }
 
 func printlnDistilledCount(distilled int) {
-	fmt.Printf("🧠 Nomos Learn: distilled %d verified trap->fix pitfall(s) into local Mneme\n", distilled)
+	fmt.Printf("Nomos Learn: distilled %d verified trap->fix pitfall(s) into local Mneme\n", distilled)
 }

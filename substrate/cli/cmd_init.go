@@ -299,7 +299,7 @@ func initializeGitGovernanceWithOptions(absDir string, opts InitOptions) (bool, 
 	}
 	if fi, err := os.Stat(filepath.Join(absDir, constants.DirGit)); err != nil || !fi.IsDir() {
 		initcmd.WriteSummaryLine(out, "%s %s is not a git repository. Run %s to enable Git defense hooks.\n",
-			tui.UiWarnStyle.Render("⚠️"), tui.UiBoldValueStyle.Render(absDir), tui.UiCommandStyle.Render("'git init'"))
+			tui.UiWarnStyle.Render("!"), tui.UiBoldValueStyle.Render(absDir), tui.UiCommandStyle.Render("'git init'"))
 		return false, false
 	}
 
@@ -308,11 +308,11 @@ func initializeGitGovernanceWithOptions(absDir string, opts InitOptions) (bool, 
 		var stageErr error
 		createdCommit, stageErr = initcmd.StageAndCommitGovernanceOnly(absDir)
 		if stageErr != nil {
-			initcmd.WriteSummaryLine(out, "%s failed staging governance files: %v\n", tui.UiWarnStyle.Render("⚠️"), stageErr)
+			initcmd.WriteSummaryLine(out, "%s failed staging governance files: %v\n", tui.UiWarnStyle.Render("!"), stageErr)
 		}
 	}
 	if hookErr := workspace.InstallHooks(absDir); hookErr != nil {
-		initcmd.WriteSummaryLine(out, "%s failed installing git defense hooks: %v\n", tui.UiWarnStyle.Render("⚠️"), hookErr)
+		initcmd.WriteSummaryLine(out, "%s failed installing git defense hooks: %v\n", tui.UiWarnStyle.Render("!"), hookErr)
 	}
 	return true, createdCommit
 }

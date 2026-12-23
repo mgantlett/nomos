@@ -86,7 +86,7 @@ func ExecuteTaskClaim(out io.Writer, args []string, opts TaskClaimOpts) error {
 		if opts.JSONOut {
 			return EmitStructuredJSON(out, map[string]any{"released": true, "task_key": key})
 		}
-		fmt.Fprintf(out, "🔓 Released distributed claim %s\n", tui.StyleTaskKey(key))
+		fmt.Fprintf(out, "[UNLOCK] Released distributed claim %s\n", tui.StyleTaskKey(key))
 		return nil
 	}
 	cOpts := buildClaimOptionsFromCmd(key, cfg, remote, offline, opts)
@@ -107,7 +107,7 @@ func ExecuteTaskClaim(out io.Writer, args []string, opts TaskClaimOpts) error {
 func runClaimList(out io.Writer, repoRoot, remote string, offline, jsonOut bool) error {
 	if !offline {
 		if fErr := claims.FetchClaims(repoRoot, remote, claims.DefaultFetchTimeout); fErr != nil {
-			fmt.Fprintf(os.Stderr, "⚠️  Warning: remote claim fetch failed; showing local cache: %v\n", fErr)
+			fmt.Fprintf(os.Stderr, "!  Warning: remote claim fetch failed; showing local cache: %v\n", fErr)
 		}
 	}
 	list, err := claims.ListLocalClaims(repoRoot)
@@ -126,7 +126,7 @@ func renderClaimMutation(out io.Writer, verb string, env *claims.ClaimEnvelope, 
 		return EmitStructuredJSON(out, env)
 	}
 	rem := env.RemainingTTL(time.Now().UTC()).Round(time.Second)
-	fmt.Fprintf(out, "🔒 %s distributed claim %s (seat: %s, harness: %s, TTL: %s)\n",
+	fmt.Fprintf(out, "[LOCK] %s distributed claim %s (seat: %s, harness: %s, TTL: %s)\n",
 		verb, tui.StyleTaskKey(env.TaskKey), env.SeatID, env.Harness, rem)
 	return nil
 }

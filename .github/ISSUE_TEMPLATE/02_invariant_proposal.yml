@@ -1,4 +1,4 @@
-name: "📐 Invariant / Feature Proposal"
+name: "Invariant / Feature Proposal"
 description: "Propose a new statutory invariant, DoD sensor probe, or agent adapter"
 title: "[PROPOSAL]: "
 labels: ["enhancement", "proposal", "intent"]
@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### 🏛️ Nomos Invariant & Capability Proposal
+        ### Nomos Invariant & Capability Proposal
         Nomos adheres to **The 7 Laws of Deterministic Engineering**. Every capability must map to a governing statutory law, possess a declarative Intent contract, and be machine-enforced by Go-native sensors.
   - type: dropdown
     id: governing_law

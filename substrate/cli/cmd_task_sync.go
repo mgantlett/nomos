@@ -148,14 +148,14 @@ func completeSyncedTaskMetadata(mgr *workspace.Manager, store task.TaskStore, t 
 		return err
 	}
 	if _, pErr := promoteUnblockedTasks(store); pErr != nil {
-		fmt.Fprintf(os.Stderr, "⚠️  Warning: failed promoting unblocked tasks: %v\n", pErr)
+		fmt.Fprintf(os.Stderr, "!  Warning: failed promoting unblocked tasks: %v\n", pErr)
 	}
 	completeMTPOSync(mgr.RepoRoot, t.Key)
 	specDigests := collectSyncSpecDigests(mgr.RepoRoot, store, t, touchedFiles)
 	recordReleaseReceipt(mgr.RepoRoot, wtPath, t.Key, rawWalkthrough, now, report, specDigests)
 	taskcmd.RevokeActiveLease(t.Key)
 	if cErr := taskcmd.AutoReleaseDistributedClaim(mgr.RepoRoot, t.Key, false); cErr != nil {
-		fmt.Fprintf(os.Stderr, "⚠️  Warning: distributed claim release failed for %s: %v\n", t.Key, cErr)
+		fmt.Fprintf(os.Stderr, "!  Warning: distributed claim release failed for %s: %v\n", t.Key, cErr)
 	}
 	distillAndMaintainOnSyncContent(mgr.RepoRoot, wtPath, t.Key, rawWalkthrough, touchedFiles)
 	hookcmd.ClearHookSessionTrace(wtPath)
@@ -178,7 +178,7 @@ func cleanupSyncedTaskWorktreeOnly(mgr *workspace.Manager, key string) {
 	if _, pErr := taskcmd.PruneWorkspaceOrphans(mgr.RepoRoot, false); pErr != nil {
 		// best-effort post-sync worktree sweep
 	}
-	fmt.Printf("🎉 %s %s %s\n",
+	fmt.Printf("✓ %s %s %s\n",
 		tui.UiSuccessStyle.Render("Task"),
 		tui.StyleTaskKey(key),
 		tui.UiSuccessStyle.Render("synced and released to trunk"))

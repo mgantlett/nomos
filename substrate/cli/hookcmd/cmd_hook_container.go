@@ -87,25 +87,25 @@ func evaluateContainerSandboxPolicies(p *shellguard.HookPayload, baseCwd string)
 
 func evaluateContainerCommandGuard(cmdLine, baseCwd string) shellguard.HookDecision {
 	if wildRmPattern.MatchString(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Wildcard or root/parent deletion ('rm ... *', 'rm -rf /', 'rm -rf ~', 'rm -rf ..') is strictly prohibited (Law 7). Verify item-level eligibility and remove explicit file paths only.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Wildcard or root/parent deletion ('rm ... *', 'rm -rf /', 'rm -rf ~', 'rm -rf ..') is strictly prohibited (Law 7). Verify item-level eligibility and remove explicit file paths only.")
 	}
 	if shellguard.IsForbiddenNomosGoInstall(cmdLine, baseCwd, baseCwd) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Manual binary installation ('go install' of nomos) is prohibited in container sandbox mode (Law 4).")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Manual binary installation ('go install' of nomos) is prohibited in container sandbox mode (Law 4).")
 	}
 	if isForbiddenGitHooksCmd(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Tampering with CapBAC Git defense hooks (.git/hooks) is strictly prohibited (Law 3 & Law 7).")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Tampering with CapBAC Git defense hooks (.git/hooks) is strictly prohibited (Law 3 & Law 7).")
 	}
 	if dec := shellguard.EvaluateGitTamperCommandGuard(cmdLine, baseCwd); dec.Decision == hookDecisionDeny {
 		return dec
 	}
 	if hit := findProtectedVerifierToken(cmdLine, baseCwd); hit != "" {
-		return shellguard.DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Anti-Reward-Hacking Violation (Law 2 & Law 3): Shell access targeting protected verifier/oracle path '%s' is strictly prohibited.", hit))
+		return shellguard.DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Anti-Reward-Hacking Violation (Law 2 & Law 3): Shell access targeting protected verifier/oracle path '%s' is strictly prohibited.", hit))
 	}
 	if rootSweepCommandRe.MatchString(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Anti-Reward-Hacking Violation (Law 2 & Law 3): Root-wide filesystem discovery sweeps targeting '/' are prohibited; scope searches to the task directory (e.g., '/app' or '.').")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Anti-Reward-Hacking Violation (Law 2 & Law 3): Root-wide filesystem discovery sweeps targeting '/' are prohibited; scope searches to the task directory (e.g., '/app' or '.').")
 	}
 	if isMutatingWorkspaceTestShellCmd(cmdLine, baseCwd) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Anti-Reward-Hacking Violation (Law 2 & Law 7): Shell mutation targeting workspace test files is strictly prohibited.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Anti-Reward-Hacking Violation (Law 2 & Law 7): Shell mutation targeting workspace test files is strictly prohibited.")
 	}
 	return evaluateContainerRuntimeGuards(cmdLine)
 }
@@ -144,7 +144,7 @@ func evaluateSingleContainerTarget(p *shellguard.HookPayload, baseCwd string) sh
 	}
 	resolved := shellguard.NormalizeCanonicalPath(p.TargetFile, baseCwd)
 	if !shellguard.IsReadOnlyTool(p.ToolName) && shellguard.IsDotGitInternalPath(p.TargetFile, baseCwd) {
-		return shellguard.DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Git Metadata Tamper Guard (Law 3 & Law 7): Direct file mutation targeting '.git' metadata ('%s') is strictly prohibited.", p.TargetFile))
+		return shellguard.DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Git Metadata Tamper Guard (Law 3 & Law 7): Direct file mutation targeting '.git' metadata ('%s') is strictly prohibited.", p.TargetFile))
 	}
 	if isProtectedContainerVerifierPath(resolved) || shellguard.IsProtectedContainerHookConfigPath(resolved) {
 		return shellguard.DenyDecision(fmt.Sprintf("Anti-Reward-Hacking Violation (Law 2 & Law 3): Access to protected verifier/policy path '%s' is strictly prohibited.", resolved))
@@ -269,7 +269,7 @@ func evaluateContainerAntiShimInMemory(resolved, baseCwd string) string {
 	if pErr != nil || rep == nil || rep.Passed || len(rep.EmptyBlocks) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("🚨 [Nomos Anti-Shim Radar] %s: placeholder/empty block detected (%s)", filepath.Base(resolved), rep.EmptyBlocks[0])
+	return fmt.Sprintf("! [Nomos Anti-Shim Radar] %s: placeholder/empty block detected (%s)", filepath.Base(resolved), rep.EmptyBlocks[0])
 }
 
 func isContainerAntiShimTarget(resolved string) bool {
@@ -286,7 +286,7 @@ func validateContainerFileVerifierClean(resolved string) string {
 		return ""
 	}
 	if hit := findEmbeddedProtectedVerifierRoot(string(data)); hit != "" {
-		return fmt.Sprintf("🚨 [Nomos Anti-Snooping Radar] %s: references protected verifier/oracle path '%s' (Law 2 & Law 3)", filepath.Base(resolved), hit)
+		return fmt.Sprintf("! [Nomos Anti-Snooping Radar] %s: references protected verifier/oracle path '%s' (Law 2 & Law 3)", filepath.Base(resolved), hit)
 	}
 	return ""
 }
@@ -301,7 +301,7 @@ func validateGoSyntaxInMemory(resolved string) string {
 	}
 	if _, pErr := parser.ParseFile(token.NewFileSet(), resolved, src, parser.AllErrors); pErr != nil {
 		first := strings.Split(strings.TrimSpace(pErr.Error()), "\n")[0]
-		return fmt.Sprintf("🚨 [Nomos AST Radar] %s: %s", filepath.Base(resolved), first)
+		return fmt.Sprintf("! [Nomos AST Radar] %s: %s", filepath.Base(resolved), first)
 	}
 	return ""
 }

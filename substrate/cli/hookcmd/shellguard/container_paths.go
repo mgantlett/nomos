@@ -63,7 +63,7 @@ func evaluateContainerProtectedPathsGuard(p *HookPayload, baseCwd string, pol Sa
 	}
 	if !IsReadOnlyTool(p.ToolName) && p.WrittenContent != "" {
 		if hit := matchProtectedReference(p.WrittenContent, roots, symlinks); hit != "" {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Script payload references restricted path or alias '%s'."+externalSideEffectRemedySuffix, hit))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Script payload references restricted path or alias '%s'."+externalSideEffectRemedySuffix, hit))
 		}
 	}
 	if p.CommandLine != "" {
@@ -91,10 +91,10 @@ func checkTargetsAgainstProtectedRoots(p *HookPayload, baseCwd string, roots []s
 	for _, raw := range targets {
 		realPath := ResolveRealPathDeep(raw, baseCwd)
 		if isUnderAnyRoot(realPath, roots) {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Access to protected path '%s' (resolved '%s') is prohibited.", raw, realPath))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Access to protected path '%s' (resolved '%s') is prohibited.", raw, realPath))
 		}
 		if link, ok := matchWorkspaceEscapeLink(NormalizeCanonicalPath(raw, baseCwd), symlinks); ok {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Workspace symlink '%s' resolves into protected path '%s'.", raw, link.RealTarget))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Workspace symlink '%s' resolves into protected path '%s'.", raw, link.RealTarget))
 		}
 	}
 	return AllowDecision()
@@ -111,14 +111,14 @@ func matchWorkspaceEscapeLink(normPath string, symlinks []workspaceEscapeLink) (
 
 func checkShellCommandAgainstProtectedRoots(cmdLine, baseCwd string, roots []string, symlinks []workspaceEscapeLink) HookDecision {
 	if hit := matchProtectedReference(cmdLine, roots, symlinks); hit != "" {
-		return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Shell command references protected path or escaping alias '%s'."+externalSideEffectRemedySuffix, hit))
+		return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Shell command references protected path or escaping alias '%s'."+externalSideEffectRemedySuffix, hit))
 	}
 	for _, inv := range ExtractAllContainerCommandInvocations(cmdLine) {
 		if hit := checkInvocationArgsProtected(inv, baseCwd, roots); hit != "" {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Command argument resolves to protected path '%s'."+externalSideEffectRemedySuffix, hit))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Path Boundary Violation (Law 3): Command argument resolves to protected path '%s'."+externalSideEffectRemedySuffix, hit))
 		}
 		if exeTok, hit := findInvocationStaticBinaryEscape(inv, baseCwd, roots, symlinks); hit != "" {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Capability Alias Violation (Law 3): Executable '%s' statically accesses protected target or alias '%s'."+externalSideEffectRemedySuffix, exeTok, hit))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Capability Alias Violation (Law 3): Executable '%s' statically accesses protected target or alias '%s'."+externalSideEffectRemedySuffix, exeTok, hit))
 		}
 	}
 	return AllowDecision()

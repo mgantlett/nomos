@@ -1,23 +1,23 @@
-<!-- 🛡️ NOMOS PULL REQUEST TEMPLATE -->
+<!-- NOMOS PULL REQUEST TEMPLATE -->
 
-## 📋 Summary & Plane Classification
+## Summary & Plane Classification
 - **Target Plane**: Intent (`intent/`) | Substrate (`substrate/`) | paired (`INT-<N>` + `SUB-<N>`)
 - **Task Key (Optional for External PRs)**: `INT-<N>` or `SUB-<N>`
 - **Governing Law(s)**: Law 1 | Law 2 | Law 3 | Law 4 | Law 5 | Law 6 | Law 7
 
 ---
 
-## 🔍 Context & Changes
+## Context & Changes
 <!-- Describe the problem solved, modified packages/contracts, and verification coverage in concise prose. -->
 
 ---
 
-## 🛡️ Statutory Definition of Done Checklist
+## Statutory Definition of Done Checklist
 
 Every Pull Request must satisfy the **7 Laws of Nomos** before trunk integration:
 
 - [ ] **Law 1 (Dual-Core Inversion)**: Execution governed deterministically by Go substrate core under indirect control.
-- [ ] **Law 2 (Non-Verbal Proof)**: `go -C substrate test ./...` and `nomos verify --all --strict` pass all **42 Definition of Done Quality Gates** with exit code `0`.
+- [ ] **Law 2 (Non-Verbal Proof)**: `go -C substrate test ./...` and `nomos verify --all --strict` pass all **58 Definition of Done Quality Gates** with exit code `0`.
 - [ ] **Law 2 (Anti-Shim Gate)**: Zero stubs (`return nil // TODO`), empty compound blocks, or bypassed test assertions.
 - [ ] **Law 3 (Hermetic Worktree)**: Changes authored cleanly without mutating protected `main` directly.
 - [ ] **Law 4 (SSoT & Parity)**: Zero drift across compiled Go SSoT contracts, specifications, and `nomos.schema.json`.

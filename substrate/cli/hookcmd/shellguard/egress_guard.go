@@ -46,7 +46,7 @@ func EvaluateOutboundEgressGuard(p *HookPayload, wsRoot string) HookDecision {
 	}
 	rawMaterial := strings.Join([]string{p.TargetURL, p.CommandLine, p.ArgsDigest}, "\n")
 	if hasOutboundSecretToken(rawMaterial) {
-		return DenyDecision("❌ [NOMOS INTERCEPT] Outbound Secret Airlock (Law 7): Credential token detected in outbound HTTP request is strictly prohibited.")
+		return DenyDecision("✗ [NOMOS INTERCEPT] Outbound Secret Airlock (Law 7): Credential token detected in outbound HTTP request is strictly prohibited.")
 	}
 	var gitEmail string
 	var loadedEmail bool
@@ -56,7 +56,7 @@ func EvaluateOutboundEgressGuard(p *HookPayload, wsRoot string) HookDecision {
 			continue
 		}
 		if isBlockedMetadataHost(host) {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Outbound SSRF Violation (Law 7): Cloud metadata or link-local endpoint '%s' is strictly prohibited.", host))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Outbound SSRF Violation (Law 7): Cloud metadata or link-local endpoint '%s' is strictly prohibited.", host))
 		}
 		if dec := evaluateDomainBoundaryPolicy(host, boundary); dec.Decision == DecisionDeny {
 			return dec
@@ -69,7 +69,7 @@ func EvaluateOutboundEgressGuard(p *HookPayload, wsRoot string) HookDecision {
 			loadedEmail = true
 		}
 		if containsEmailExfiltration(rawMaterial, gitEmail) {
-			return DenyDecision("❌ [NOMOS INTERCEPT] Outbound PII Airlock (Law 7): Operator git email detected in outbound HTTP request is strictly prohibited.")
+			return DenyDecision("✗ [NOMOS INTERCEPT] Outbound PII Airlock (Law 7): Operator git email detected in outbound HTTP request is strictly prohibited.")
 		}
 	}
 	return AllowDecision()
@@ -144,17 +144,17 @@ func isLoopbackHost(host string) bool {
 
 func evaluateDomainBoundaryPolicy(host string, boundary config.BoundaryConfig) HookDecision {
 	if domainMatchesPolicyList(host, boundary.BlockedEgressDomains) {
-		return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Outbound Egress Policy Violation (Law 7): Domain '%s' is blocked by nomos.yaml blocked_egress_domains.", host))
+		return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Outbound Egress Policy Violation (Law 7): Domain '%s' is blocked by nomos.yaml blocked_egress_domains.", host))
 	}
 	if isLoopbackHost(host) {
 		return AllowDecision()
 	}
 	switch boundary.EffectiveEgressMode() {
 	case config.EgressModeOffline:
-		return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Outbound Egress Policy Violation (Law 7): External network egress to '%s' is prohibited when egress_mode is 'offline'.", host))
+		return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Outbound Egress Policy Violation (Law 7): External network egress to '%s' is prohibited when egress_mode is 'offline'.", host))
 	case config.EgressModeAllowlist:
 		if !domainMatchesPolicyList(host, boundary.AllowedEgressDomains) {
-			return DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Outbound Egress Policy Violation (Law 7): Domain '%s' is not in nomos.yaml allowed_egress_domains.", host))
+			return DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Outbound Egress Policy Violation (Law 7): Domain '%s' is not in nomos.yaml allowed_egress_domains.", host))
 		}
 	}
 	return AllowDecision()

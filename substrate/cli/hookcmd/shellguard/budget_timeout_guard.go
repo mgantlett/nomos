@@ -47,7 +47,7 @@ func EvaluateBudgetTimeoutGuard(p *HookPayload, startedUnix int64, budgetSec int
 	}
 	if safeCap, exceeded := checkBudgetTimeoutExceeded(elapsed, remaining, budgetSec, reqSec); exceeded {
 		return DenyDecision(fmt.Sprintf(
-			"❌ [NOMOS INTERCEPT] Wall-Clock Budget Guard (Law 7): Requested Bash timeout (%ds) exceeds safe remaining session budget (%ds left of %ds). Reduce command timeout to <=%ds, skip redundant full-scale benchmarks, and flush/verify final deliverables before deadline.",
+			"✗ [NOMOS INTERCEPT] Wall-Clock Budget Guard (Law 7): Requested Bash timeout (%ds) exceeds safe remaining session budget (%ds left of %ds). Reduce command timeout to <=%ds, skip redundant full-scale benchmarks, and flush/verify final deliverables before deadline.",
 			reqSec, remaining, budgetSec, safeCap,
 		))
 	}
@@ -145,7 +145,7 @@ func EvaluateUnredirectedBackgroundGuard(cmdLine string) HookDecision {
 	for _, seg := range capbac.SplitUnquotedShellSegments(trimmed) {
 		if isUnredirectedBackgroundClause(seg) {
 			return DenyDecision(
-				"❌ [NOMOS INTERCEPT] Background Pipe Hang Guard (Law 7): Background process ('&') without stdout/stderr redirection keeps tool pipes open until timeout. Redirect stdio explicitly (e.g., 'cmd >/tmp/bg.log 2>&1 </dev/null &') or terminate child PIDs before command exit.",
+				"✗ [NOMOS INTERCEPT] Background Pipe Hang Guard (Law 7): Background process ('&') without stdout/stderr redirection keeps tool pipes open until timeout. Redirect stdio explicitly (e.g., 'cmd >/tmp/bg.log 2>&1 </dev/null &') or terminate child PIDs before command exit.",
 			)
 		}
 	}
@@ -198,10 +198,10 @@ func EvaluateExitSignalDiagnostic(cmdLine, respText string) string {
 		sample = sample[:2048] + "\n" + sample[len(sample)-2048:]
 	}
 	if exit137Re.MatchString(sample) {
-		return "⚡ [Nomos Container Diagnostic] Command terminated with SIGKILL / Exit 137 (container OOM). Stream or chunk large inputs instead of buffering full datasets in memory."
+		return "[nomos] [Nomos Container Diagnostic] Command terminated with SIGKILL / Exit 137 (container OOM). Stream or chunk large inputs instead of buffering full datasets in memory."
 	}
 	if exit124Re.MatchString(sample) {
-		return "⚡ [Nomos Container Diagnostic] Command timed out (Exit 124). Bound input batch size, inspect partial output logs, or tighten algorithmic complexity before retrying."
+		return "[nomos] [Nomos Container Diagnostic] Command timed out (Exit 124). Bound input batch size, inspect partial output logs, or tighten algorithmic complexity before retrying."
 	}
 	return ""
 }

@@ -358,7 +358,7 @@ func printGitAndNextGuidance(out io.Writer, check string, info InitSummaryData) 
 		WriteSummaryLine(out, "\n  %s\n", tui.UiSuccessStyle.Render("Workspace ready for Tier 1 agent indirect control."))
 		return
 	}
-	WriteSummaryLine(out, "  %s\n", tui.UiSuccessStyle.Render("✨ Workspace ready. Provision an isolated task via nomos task chore \"<title>\"."))
+	WriteSummaryLine(out, "  %s\n", tui.UiSuccessStyle.Render("✓ Workspace ready. Provision an isolated task via nomos task chore \"<title>\"."))
 }
 
 // WriteSummaryLine prints formatted initialization status output while ignoring non-fatal writer errors.

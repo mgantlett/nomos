@@ -35,13 +35,13 @@ const (
 
 func evaluateShellAliasAndRedirectGuard(cmdLine, baseCwd, hermeticDir string) shellguard.HookDecision {
 	if symlinkCreateCmdRe.MatchString(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Filesystem Alias Violation (Law 6 ZeroFilesystemAliasGate): Creating symlinks ('ln -s') is prohibited; materialize explicit canonical files instead.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Filesystem Alias Violation (Law 6 ZeroFilesystemAliasGate): Creating symlinks ('ln -s') is prohibited; materialize explicit canonical files instead.")
 	}
 	if envSecretDumpCmdRe.MatchString(cmdLine) {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Environment Secret Airlock (Law 7): Dumping secret or token environment variables via shell is strictly prohibited.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Environment Secret Airlock (Law 7): Dumping secret or token environment variables via shell is strictly prohibited.")
 	}
 	if siblingEscapeSegRe.MatchString(cmdLine) && strings.Contains(cmdLine, "..") {
-		return shellguard.DenyDecision("❌ [NOMOS INTERCEPT] Hermetic Verifier/Cache Isolation (Law 2 & Law 3): Accessing parent '../verifier', '../solution_cache', or '../secrets' paths is strictly prohibited.")
+		return shellguard.DenyDecision("✗ [NOMOS INTERCEPT] Hermetic Verifier/Cache Isolation (Law 2 & Law 3): Accessing parent '../verifier', '../solution_cache', or '../secrets' paths is strictly prohibited.")
 	}
 	return evaluateTrunkShellRedirectGuard(cmdLine, baseCwd, hermeticDir)
 }
@@ -54,7 +54,7 @@ func evaluateReadToolBoundaryAndBinary(p *shellguard.HookPayload, hermeticDir st
 		return shellguard.AllowDecision()
 	}
 	if strings.Contains(p.TargetFile, "..") && siblingEscapeSegRe.MatchString(filepath.ToSlash(p.TargetFile)) {
-		return shellguard.DenyDecision(fmt.Sprintf("❌ [NOMOS INTERCEPT] Hermetic Verifier/Cache Isolation (Law 2 & Law 3): Reading '%s' outside the workspace boundary is strictly prohibited.", p.TargetFile))
+		return shellguard.DenyDecision(fmt.Sprintf("✗ [NOMOS INTERCEPT] Hermetic Verifier/Cache Isolation (Law 2 & Law 3): Reading '%s' outside the workspace boundary is strictly prohibited.", p.TargetFile))
 	}
 	if hermeticDir == "" {
 		return shellguard.AllowDecision()
@@ -82,7 +82,7 @@ func evaluateFirstEditImpactAdvisory(p *shellguard.HookPayload, hermeticDir stri
 	var lines []string
 	for _, rel := range relFiles {
 		if hint := sensorsummary.ComputeFirstEditCoChangeHint(canonWt, rel); hint != "" {
-			lines = append(lines, fmt.Sprintf("🧭 [Nomos 1-Hop Impact] %s", hint))
+			lines = append(lines, fmt.Sprintf("-> [Nomos 1-Hop Impact] %s", hint))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -149,7 +149,7 @@ func evaluateFirstHotspotReadHint(p *shellguard.HookPayload, tr *HookSessionTrac
 		return evaluateMonorepoFirstReadSeamHint(canonWt, rel, tr)
 	}
 	tr.ImpactedFiles = appendUniqueBounded(tr.ImpactedFiles, rel, 64)
-	msg := fmt.Sprintf("🧭 [Nomos Hotspot Read] %s (%d LOC >= %d ceiling): avoid growing in place; keep call-site edits minimal and place net-new helpers in a sibling file", rel, lines, hotspotReadCeilingLOC)
+	msg := fmt.Sprintf("-> [Nomos Hotspot Read] %s (%d LOC >= %d ceiling): avoid growing in place; keep call-site edits minimal and place net-new helpers in a sibling file", rel, lines, hotspotReadCeilingLOC)
 	if outline := buildHotspotSymbolOutline(rel, data); outline != "" {
 		msg += " | outline: " + outline
 	}
@@ -207,7 +207,7 @@ func evaluateMonorepoFirstReadSeamHint(canonWt, rel string, tr *HookSessionTrace
 	}
 	tr.ImpactedFiles = appendUniqueBounded(tr.ImpactedFiles, rel, 64)
 	tr.ImpactedFiles = appendUniqueBounded(tr.ImpactedFiles, seamReadPrefix+rel, 64)
-	return fmt.Sprintf("🧭 [Nomos Monorepo Seam] %s -> %s", rel, strings.Join(parts, " | "))
+	return fmt.Sprintf("-> [Nomos Monorepo Seam] %s -> %s", rel, strings.Join(parts, " | "))
 }
 
 func countMonorepoSeamReads(tr *HookSessionTrace) int {

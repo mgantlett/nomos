@@ -142,13 +142,13 @@ func RenderTurnZeroExecutionBrief(out io.Writer, t *task.TaskRecord) {
 	}
 	fmt.Fprintf(out, "  %s\n", tui.UiHeaderStyle.Render("Turn-0 Agent Handoff Brief:"))
 	if len(t.ScopePaths) > 0 {
-		fmt.Fprintf(out, "    🎯 Paths       : %s\n", tui.UiValueStyle.Render(strings.Join(t.ScopePaths, ", ")))
+		fmt.Fprintf(out, "    Paths       : %s\n", tui.UiValueStyle.Render(strings.Join(t.ScopePaths, ", ")))
 	}
 	if len(t.Obligations) > 0 {
-		fmt.Fprintf(out, "    📜 Obligations : %s\n", tui.UiValueStyle.Render(strings.Join(t.Obligations, ", ")))
+		fmt.Fprintf(out, "    Obligations : %s\n", tui.UiValueStyle.Render(strings.Join(t.Obligations, ", ")))
 	}
 	if strings.TrimSpace(t.VerifyCmd) != "" {
-		fmt.Fprintf(out, "    🧪 Verify Cmd  : %s\n", tui.UiCommandStyle.Render(t.VerifyCmd))
+		fmt.Fprintf(out, "    Verify Cmd  : %s\n", tui.UiCommandStyle.Render(t.VerifyCmd))
 	}
 }
 

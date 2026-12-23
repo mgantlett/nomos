@@ -90,7 +90,7 @@ func RunTaskCommitCmd(args []string, opts *CommitCmdOptions) error {
 		AutoRenewDistributedClaim(repoRoot, taskKey, nil)
 	}
 
-	fmt.Printf("✅ %s %s\n", tui.UiSuccessStyle.Render("Golden Commit recorded for"), tui.StyleTaskKey(taskKey))
+	fmt.Printf("✓ %s %s\n", tui.UiSuccessStyle.Render("Golden Commit recorded for"), tui.StyleTaskKey(taskKey))
 	fmt.Println(tui.UiMutedStyle.Render(strings.TrimSpace(string(out))))
 	tui.RenderPhaseTransitionNextActions(os.Stdout, types.PhaseReview, taskKey, dir, "")
 	return nil

@@ -39,7 +39,7 @@ func evaluateJITDirectoryPitfallAdvisory(p *shellguard.HookPayload, hermeticDir 
 	var lines []string
 	for _, pair := range pairs {
 		for _, item := range recallScopedDirectoryPitfalls(repoRoot, taskKey, pair.relFile, pair.relDir) {
-			lines = append(lines, fmt.Sprintf("⚡ [Nomos JIT Pitfall · %s] %s", pair.relDir, item))
+			lines = append(lines, fmt.Sprintf("[nomos] [Nomos JIT Pitfall · %s] %s", pair.relDir, item))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -140,7 +140,7 @@ func evaluateTestPlacementHygieneAdvisory(resolved, baseCwd string) string {
 	if !workspaceHasZeroTrackedTests(wsRoot) || !markTestHygieneAdvisedOnce(wsRoot) {
 		return ""
 	}
-	return fmt.Sprintf("💡 [Nomos Deliverable Hygiene] Created '%s' outside '.tmp/tests/' in a workspace with zero baseline tests; keep deliverable files clean by placing scratch verification tests under '.tmp/tests/test_<module>.py' (or '.tmp/tests/') unless tests were explicitly requested.", slashRel)
+	return fmt.Sprintf("[Nomos Deliverable Hygiene] Created '%s' outside '.tmp/tests/' in a workspace with zero baseline tests; keep deliverable files clean by placing scratch verification tests under '.tmp/tests/test_<module>.py' (or '.tmp/tests/') unless tests were explicitly requested.", slashRel)
 }
 
 func resolveHygieneRoot(resolved, baseCwd string) string {

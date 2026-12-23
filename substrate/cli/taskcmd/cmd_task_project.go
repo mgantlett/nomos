@@ -71,7 +71,7 @@ func NewTaskProjectCmd() *cobra.Command {
 			for _, k := range keys {
 				styledKeys = append(styledKeys, tui.StyleTaskKey(k))
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "🏷️  %s %s to %d task(s): %s\n",
+			fmt.Fprintf(cmd.OutOrStdout(), " %s %s to %d task(s): %s\n",
 				tui.UiSuccessStyle.Render("Assigned project"),
 				tui.UiBoldValueStyle.Render(fmt.Sprintf("%q", project)),
 				len(keys),

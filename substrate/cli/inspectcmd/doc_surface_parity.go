@@ -277,6 +277,9 @@ func verifyPackagingAndIntentGateCounts(repoRoot string) error {
 			}
 		}
 	}
+	if err := verifyBrandAndPackagingSurfaces(repoRoot, probes); err != nil {
+		return err
+	}
 	return verifyPyPILauncherVersionParity(repoRoot)
 }
 

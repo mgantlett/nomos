@@ -6,6 +6,10 @@
   "publisher": "sophialabs",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#08090E",
+    "theme": "dark"
+  },
   "homepage": "https://sophialabs.ca/docs/introduction",
   "repository": {
     "type": "git",

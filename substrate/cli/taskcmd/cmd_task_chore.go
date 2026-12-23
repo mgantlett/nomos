@@ -168,7 +168,7 @@ func UpdateActiveLeasePhase(taskKey, phase string) {
 	}()
 	if leaseID, _, budget, used, lErr := storage.GetActiveLease(db, taskKey); lErr == nil {
 		if sErr := storage.SaveLease(db, leaseID, taskKey, phase, budget, used); sErr != nil {
-			fmt.Fprintf(os.Stderr, "⚠️  Warning: failed to update lease phase: %v\n", sErr)
+			fmt.Fprintf(os.Stderr, "!  Warning: failed to update lease phase: %v\n", sErr)
 		}
 	}
 }

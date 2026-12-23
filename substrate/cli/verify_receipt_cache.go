@@ -160,7 +160,7 @@ func tryRenderCachedVerifyReceipt(out io.Writer, ctx *vscope.VerifyContext, json
 		return prproof.WriteJSONOrText(out, true, cached, nil) == nil
 	}
 	tui.RenderVerificationSummary(cached)
-	fmt.Printf("  %s\n", tui.UiMutedStyle.Render("⚡ Reused verified working-tree receipt cache"))
+	fmt.Printf("  %s\n", tui.UiMutedStyle.Render("[nomos] Reused verified working-tree receipt cache"))
 	if cached.Passed {
 		hookcmd.MarkWorktreeVerificationPassed(ctx.WorktreePath)
 		if ctx.TaskID != "" {

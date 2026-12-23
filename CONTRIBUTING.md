@@ -4,7 +4,7 @@ Welcome to **Nomos**! This guide covers the ground rules and local verification 
 
 ## Open-Core Scope
 
-This repository (`nomos`) contains the Apache 2.0 indirect-control execution substrate for **Tier 1 coding agents** (Claude Code, Cursor, Antigravity, OpenCode, Windsurf, Aider), the 42-gate polyglot AST & toolchain verification engine, pure-Go SQLite Living Ledger persistence, and **Nomos Mneme** hybrid vector memory.
+This repository (`nomos`) contains the Apache 2.0 indirect-control execution substrate for **Tier 1 coding agents** (Claude Code, Cursor, Antigravity, OpenCode, Windsurf, Aider), the 58-gate polyglot AST & toolchain verification engine, pure-Go SQLite Living Ledger persistence, and **Nomos Mneme** hybrid vector memory.
 
 Enterprise multi-seat orchestration, autonomous Tier 2 coding agents, and hosted control-plane surfaces live outside this repository (see [`intent/intent.md`](intent/intent.md)). Never commit hardcoded host paths, secrets, or proprietary dependencies.
 
@@ -29,6 +29,7 @@ Every contribution is verified deterministically against the 7 core architectura
    ```
 2. **Provision an isolated task worktree** (`INT-*` for specs in `intent/`, `SUB-*` for Go code in `substrate/`, or `nomos task pair` when changing both planes):
    ```bash
+   nomos init --worktrees
    # Fast-lane 1-turn worktree for focused fixes:
    nomos task chore "Fix parser edge case" --plane substrate
 
@@ -36,7 +37,7 @@ Every contribution is verified deterministically against the 7 core architectura
    nomos task pair "Add verification probe" \
      --int-scope "Document contract in intent/architecture/specs/..." \
      --sub-scope "Implement probe in substrate/src/nomos/modules/verify/..." \
-     --ac "Pass all 42 DoD gates and unit tests" \
+     --ac "Pass all 58 DoD gates and unit tests" \
      --verify "go -C substrate test ./... && nomos verify"
    nomos task start SUB-<N> --edit
    ```
@@ -62,7 +63,7 @@ Every contribution is verified deterministically against the 7 core architectura
 
 ## Pull Requests & Contributor Provenance (DCO)
 
-All Pull Requests run the full Go unit/cleanroom test suite and `nomos verify --all --strict` (`42/42` Definition of Done quality gates) in GitHub Actions CI. Please include table-driven unit tests alongside all behavioral changes.
+All Pull Requests run the full Go unit/cleanroom test suite and `nomos verify --all --strict` (`58/58` Definition of Done quality gates) in GitHub Actions CI. Please include table-driven unit tests alongside all behavioral changes.
 
 Contributions are governed inbound-equals-outbound under Section 5 of the [Apache License, Version 2.0](LICENSE) (no separate Contributor License Agreement is required). External contributors must certify provenance under the [Developer Certificate of Origin (DCO 1.1)](https://developercertificate.org/) by signing off commits (`git commit -s`), adding:
 

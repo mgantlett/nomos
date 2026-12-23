@@ -13,7 +13,7 @@ set -eu
 #   NOMOS_PURGE_DATA  : Set to 1 to also remove global state (nomos_global.db, mneme.db)
 # ==============================================================================
 
-echo "🧹 Uninstalling Nomos Deterministic Engineering Substrate..."
+echo "-> Uninstalling Nomos Deterministic Engineering Substrate..."
 
 GO_ENV_GOBIN=""
 GO_ENV_GOPATH=""
@@ -51,7 +51,7 @@ ${dir}"
         elif command -v sudo >/dev/null 2>&1; then
             sudo rm -f "$BIN_PATH"
         else
-            echo "⚠️  Cannot remove $BIN_PATH (insufficient permissions)."
+            echo "!  Cannot remove $BIN_PATH (insufficient permissions)."
             continue
         fi
         echo "✓ Removed binary: $BIN_PATH"
@@ -60,7 +60,7 @@ ${dir}"
 done
 
 if [ "$REMOVED_COUNT" -eq 0 ]; then
-    echo "ℹ️  No installed nomos binary found in standard PATH/GOBIN locations."
+    echo "[nomos]  No installed nomos binary found in standard PATH/GOBIN locations."
 fi
 
 DATA_DIR="${NOMOS_HOME:-$HOME/.nomos}"
@@ -72,11 +72,11 @@ if [ "${NOMOS_PURGE_DATA:-0}" = "1" ]; then
 else
     if [ -d "$DATA_DIR" ]; then
         echo ""
-        echo "📁 Preserved global state & Nomos Mneme memory at: $DATA_DIR"
+        echo "-> Preserved global state & Nomos Mneme memory at: $DATA_DIR"
         echo "   To permanently purge global SQLite state, re-run with NOMOS_PURGE_DATA=1 or run:"
         echo "     rm -rf \"$DATA_DIR\""
     fi
 fi
 
 echo ""
-echo "✨ Nomos uninstall complete."
+echo "✓ Nomos uninstall complete."
