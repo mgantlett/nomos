@@ -252,7 +252,7 @@ func FormatCLIError(err error) string {
 }
 
 // ResolveAppVersion returns the statutory Nomos release version wired by root CLI startup (@intent task_lifecycle_cli_spec.md).
-var ResolveAppVersion = func() string { return "4.50.5" }
+var ResolveAppVersion = func() string { return "4.50.6" }
 
 // TemplatesFS stores the embedded workspace governance templates wired by root CLI startup (@intent task_lifecycle_cli_spec.md).
 var TemplatesFS fs.FS

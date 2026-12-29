@@ -25,7 +25,7 @@ body:
     attributes:
       label: Environment & Nomos Version
       description: Output of `nomos version` and target language stack (e.g. Go, TypeScript, Python, Rust).
-      placeholder: "e.g., macOS arm64, Nomos v4.50.5, TypeScript + Go monorepo"
+      placeholder: "e.g., macOS arm64, Nomos v4.50.6, TypeScript + Go monorepo"
     validations:
       required: false
   - type: textarea

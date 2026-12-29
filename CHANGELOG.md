@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [v4.50.6] - 2026-12-29
+
+> Backports pure-Go Blood and Rattle AI-native dialect X-Ray scanning, calibrates cold zero-config X-Ray sensors for near-zero false positives across wild repositories, and sharpens attested release-sink causality on the `v4.50.x` maintenance line.
+
+### Verification & X-Ray
+- **Pure-Go Blood (`.blood`) and Rattle (`.rt`) dialect scanning** - Adds zero-CGO structural X-Ray scanning for Blood and Rattle sources with contract-block skipping, `.core.antt` build-artifact exclusion, and `package.blood` workspace unit-root resolution while preserving the 12 core production languages (`INT-2901`, `SUB-5042`).
+- **Cold X-Ray high-confidence calibration & `xraycwe` AST scanner** - Replaces whole-file SQL regexes in cold X-Ray scans with exact-line AST and call-site CWE detection (`?`, `$1`, `:name`, and `@name` bind-parameter awareness), counts verified credential tokens without workstation path false positives, skips unlinked prose backtick path guesses, and demotes visible Markdown install snippets and declarative `direnv` `.envrc` files to non-penalizing advisories (`INT-2896`, `SUB-5036`, `INT-2898`, `SUB-5038`).
+- **Shared Markdown front-end & agent-surface role split** - Unifies Markdown parsing in `core/workspace/mddoc`, separates repository agent control configs from `SKILL.md` and `PERSONA.md` catalogues, and tightens host-path, JS `child_process.exec`, polymorphic no-op callback, and one-shot loop-header precision (`INT-2892`, `SUB-5030`).
+
+### CLI, Governance & Packaging
+- **Attested-HEAD release-sink causality** - Allows pure `git push` under post-verification external-read session taint when `HEAD` still matches an unmodified `refs/notes/nomos/releases` Golden Commit (`INT-2892`, `SUB-5030`).
+- **58-gate packaging & MCP icon alignment** - Synchronizes 58-gate counts, Mechanical Owl MCP registry branding, and launcher package metadata across distribution manifests (`INT-2843`, `SUB-4975`).
+
+---
+
 ## [v4.50.5] - 2026-12-22
 
 > Brings polyglot X-Ray precision fixes, bounded worst-first file:line scorecard samples, registry discovery metadata, and structured chore card hydration to the `v4.50.x` maintenance line.
