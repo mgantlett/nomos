@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### CLI, Governance & Packaging
 - **Attested-HEAD release-sink causality** - Allows pure `git push` under post-verification external-read session taint when `HEAD` matches an unmodified `refs/notes/nomos/releases` Golden Commit (`INT-2892`, `SUB-5030`).
-- **58-gate packaging & MCP icon alignment** - Synchronizes 58-gate counts, Mechanical Owl MCP registry branding, and launcher package metadata across distribution manifests (`INT-2843`, `SUB-4975`, `SUB-5046`).
+- **58-gate packaging & MCP icon alignment** - Synchronizes 58-gate counts, Mechanical Owl MCP registry branding, and launcher package metadata across distribution manifests (`INT-2843`, `SUB-4975`, `SUB-5046`, `SUB-5048`).
 
 ---
 
