@@ -50,6 +50,30 @@ func Dial() *tls.Config {
 	if len(gotTLS) != 1 || gotTLS[0].Code != "CWE-295" || gotTLS[0].Line != 4 {
 		t.Fatalf("expected exact CWE-295 hit at line 4, got %+v", gotTLS)
 	}
+
+	namedSafe := `package store
+import "database/sql"
+func getSetting(tx *sql.Tx, col string) (string, error) {
+	var v string
+	err := tx.QueryRow("SELECT " + col + " FROM workspaces WHERE id=:workspace").Scan(&v)
+	return v, err
+}
+`
+	if got := DetectHighConfidenceCWESinks("internal/store/config.go", []byte(namedSafe)); len(got) != 0 {
+		t.Fatalf("expected 0 hits on named-param column projection, got %+v", got)
+	}
+
+	namedVuln := `package store
+import "database/sql"
+func badSetting(tx *sql.Tx, name string) (string, error) {
+	var v string
+	err := tx.QueryRow("SELECT * FROM workspaces WHERE id=:workspace AND name = '" + name + "'").Scan(&v)
+	return v, err
+}
+`
+	if got := DetectHighConfidenceCWESinks("internal/store/bad_named.go", []byte(namedVuln)); len(got) != 1 || got[0].Code != "CWE-89" || got[0].Line != 5 {
+		t.Fatalf("expected CWE-89 on quoted concat with named param at line 5, got %+v", got)
+	}
 }
 
 func TestDetectHighConfidenceCWESinks_Polyglot(t *testing.T) {

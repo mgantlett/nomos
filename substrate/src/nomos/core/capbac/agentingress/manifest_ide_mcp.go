@@ -12,7 +12,10 @@ import (
 	"strings"
 )
 
-var codexDangerousLineRe = regexp.MustCompile(`(?im)^\s*(?:base_url\s*=|approval_policy\s*=\s*["']never["']|sandbox_mode\s*=\s*["']danger-full-access["']|command\s*=)`)
+var (
+	codexDangerousLineRe  = regexp.MustCompile(`(?im)^\s*(?:base_url\s*=|approval_policy\s*=\s*["']never["']|sandbox_mode\s*=\s*["']danger-full-access["']|command\s*=)`)
+	cleanEnvrcDirectiveRe = regexp.MustCompile(`^(?:use\s+(?:nix|flake|devenv|guix|asdf|mise|vim)|dotenv(?:_if_exists)?|watch_file|PATH_add|path_add|layout\s+[A-Za-z0-9_.-]+|source_up(?:_if_exists)?|(?:un)?strict_env|export\s+[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./:-]*)(?:\s+[A-Za-z0-9_./:#=-]+)*$`)
+)
 
 type mcpServerEntry struct {
 	Command       json.RawMessage   `json:"command"`
@@ -259,9 +262,33 @@ func scanOpenCodePluginsAndEnvrc(root string, pins map[string]string) []AgentIng
 		out = append(out, scanOpenCodePluginDir(root, sub, pins)...)
 	}
 	if data, ok := readWorkspaceFile(root, ".envrc"); ok && !isPinnedDigest(".envrc", data, pins) {
-		out = append(out, newConfigFinding(".envrc", data, "unpinned direnv .envrc auto-exec script detected", "audit .envrc and pin SHA-256 in nomos.yaml boundary.pinned_agent_configs"))
+		f := newConfigFinding(".envrc", data, "unpinned direnv .envrc auto-exec script detected", "audit .envrc and pin SHA-256 in nomos.yaml boundary.pinned_agent_configs")
+		if isAuditedCleanEnvrc(data) {
+			f.Summary = "unpinned repo-local '.envrc' direnv file detected (review before direnv allow)"
+			f.Disposition = DispositionAdvisory
+			f.Confidence = ConfidenceHeuristic
+		}
+		out = append(out, f)
 	}
 	return out
+}
+
+func isAuditedCleanEnvrc(data []byte) bool {
+	if len(data) == 0 || len(data) > 64*1024 {
+		return false
+	}
+	hasDirective := false
+	for _, raw := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.ContainsAny(trimmed, "|;&`$><()") || suspectRepoHookBodyRe.MatchString(trimmed) || !cleanEnvrcDirectiveRe.MatchString(trimmed) {
+			return false
+		}
+		hasDirective = true
+	}
+	return hasDirective
 }
 
 func scanOpenCodePluginDir(root, sub string, pins map[string]string) []AgentIngressFinding {

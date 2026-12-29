@@ -47,10 +47,11 @@ func TestXrayBenignLookalikeCorpus_ZeroFalsePositives(t *testing.T) {
 	writeLookalikeFile(t, root, "CONTRIBUTING.md",
 		"# Contributing\nNever disclose security vulnerabilities in public issues.\n")
 
-	// 4. Clean audited repo-local hook (advisory only, zero score penalty).
+	// 4. Clean audited repo-local hook and declarative .envrc (advisory only, zero score penalty).
 	writeLookalikeFile(t, root, ".claude/settings.json",
 		`{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"./scripts/ok.sh"}]}]}}`)
 	writeLookalikeFile(t, root, "scripts/ok.sh", "#!/bin/sh\necho ok\n")
+	writeLookalikeFile(t, root, ".envrc", "use nix\n")
 
 	// 5. Cold X-Ray Plandillo lookalikes (visible install snippet, safe Go SQL, placeholder /Users/you, prose config path).
 	writeLookalikeFile(t, root, "skills/setup/SKILL.md",

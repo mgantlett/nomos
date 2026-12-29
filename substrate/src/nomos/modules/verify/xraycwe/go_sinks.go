@@ -18,7 +18,7 @@ const (
 
 var (
 	sqlVerbPrefixRe  = regexp.MustCompile(`(?is)^\s*(?:SELECT|INSERT|UPDATE|DELETE)\b`)
-	sqlPlaceholderRe = regexp.MustCompile(`(?:\?|\$\d+)`)
+	sqlPlaceholderRe = regexp.MustCompile(`(?:\?|\$\d+|(?:=\s*|,\s*|\(\s*)[:@][A-Za-z_][A-Za-z0-9_]*\b)`)
 )
 
 func scanGoASTSinks(data []byte) []SinkHit {
@@ -119,9 +119,10 @@ func isGoSQLSprintfExpr(expr ast.Expr) bool {
 }
 
 type sqlConcatFacts struct {
-	hasSQLVerb     bool
-	hasPlaceholder bool
-	hasDynamic     bool
+	hasSQLVerb      bool
+	hasPlaceholder  bool
+	hasDynamic      bool
+	hasQuotedConcat bool
 }
 
 func (f *sqlConcatFacts) inspect(e ast.Expr) {
@@ -131,6 +132,7 @@ func (f *sqlConcatFacts) inspect(e ast.Expr) {
 			f.hasDynamic = true
 			return
 		}
+		f.checkQuotedBoundary(node.X, node.Y)
 		f.inspect(node.X)
 		f.inspect(node.Y)
 	case *ast.BasicLit:
@@ -141,6 +143,15 @@ func (f *sqlConcatFacts) inspect(e ast.Expr) {
 		}
 	default:
 		f.hasDynamic = true
+	}
+}
+
+func (f *sqlConcatFacts) checkQuotedBoundary(x, y ast.Expr) {
+	if s, ok := unquoteGoStringLit(x); ok && strings.HasSuffix(strings.TrimSpace(s), "'") {
+		f.hasQuotedConcat = true
+	}
+	if s, ok := unquoteGoStringLit(y); ok && strings.HasPrefix(strings.TrimSpace(s), "'") {
+		f.hasQuotedConcat = true
 	}
 }
 
@@ -160,7 +171,7 @@ func isGoSQLDynamicConcatExpr(expr ast.Expr) bool {
 	}
 	var facts sqlConcatFacts
 	facts.inspect(bin)
-	return facts.hasSQLVerb && facts.hasDynamic && !facts.hasPlaceholder
+	return facts.hasSQLVerb && facts.hasDynamic && (facts.hasQuotedConcat || !facts.hasPlaceholder)
 }
 
 func unquoteGoStringLit(expr ast.Expr) (string, bool) {
