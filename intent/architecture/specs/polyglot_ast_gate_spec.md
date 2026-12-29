@@ -704,4 +704,11 @@ External commit-replay audits across 12 code families govern seven brownfield pr
 - **Instruction Drift Unit-Root Resolution (`sensorsummary`):** `ScanRepoInstructionDrift` indexes workspace unit roots (`SKILL.md`, `PERSONA.md`, `bundle.json`, `plugin.json`, `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `composer.json`, `Gemfile`). Unit-relative script paths therefore resolve cleanly. Inline backtick spans skip target-output authoring directives (such as ``Write the bridge contract (`docs/CONTRACT.md`)``).
 - **Benign-Lookalike Corpus Gate (`xray/benign_lookalikes_test.go`):** Regression suite asserting zero hostile alerts and zero false-positive `HangoverScore` inflation. It covers defensive threat-catalogue skill markdown, polyglot one-shot loop iterables, UTR-51 emoji prose, and clean repo-local hooks.
 
+### Cold X-Ray High-Confidence Calibration
+
+- **Call-Site CWE Sinks (`modules/verify/xraycwe`):** `xraycwe.DetectHighConfidenceCWESinks` restricts cold X-Ray `SecuritySinks` to AST and call-site findings with exact line numbers. It detects `CWE-295` disabled TLS, `CWE-78` dynamic shell calls, `CWE-522` credential-store reads, and call-site `CWE-89` SQL interpolation. Go `CWE-89` checks require SQL arguments, skip `const` identifiers, and skip parameterized `?` or `$1` queries. Governed `nomos verify` retains `sensorsummary.DetectPolyglotCWESinks`.
+- **Token-Only Secret Scoring (`xray/scanner.go`, `xraysamples`):** Cold X-Ray `SecretPathLeaks` counts verified credential tokens from `MatchSecretTokenLabel` without penalizing workstation path strings. Governed `nomos verify` retains `ForbiddenLiteralsGate`.
+- **High-Confidence Instruction Drift (`sensorsummary`, `xray/go_ast_metrics.go`):** `ScanHighConfidenceRepoInstructionDrift` checks Markdown links, `.mdc` `globs:` prefixes, `file#Symbol` anchors, and manifest or `Makefile` scripts. Cold X-Ray skips bare unlinked prose backtick path guessing.
+- **Inline Array-Literal Receivers (`polyast`):** `isFuncLoopCall` skips small inline array-literal receivers (such as `[text, url].filter(...)`) with at most three commas and no spread.
+
 Run `nomos verify` to execute all registered DoD quality gates and confirm exit code `0`.
