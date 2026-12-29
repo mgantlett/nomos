@@ -509,9 +509,11 @@ type XrayReport struct {
 	ComplexitySummary      []ComplexityMetricRow   `json:"complexity_summary,omitempty"`
 	TrivialWrappers        int                     `json:"trivial_wrappers,omitempty"`
 	WrapperBurstFiles      []string                `json:"wrapper_burst_files,omitempty"`
-	Hotspots               []XrayHotspot           `json:"hotspots,omitempty"`
+	Hotspots               []XrayHotspot                      `json:"hotspots,omitempty"`
 	AgentIngressIssues     []agentingress.AgentIngressFinding `json:"agent_ingress_issues,omitempty"`
-	BaselineEnvelope       XrayBaselineEnvelope    `json:"baseline_envelope"`
+	AgentConfigFiles       []string                           `json:"agent_config_files,omitempty"`
+	SkillCatalogFiles      int                                `json:"skill_catalog_files,omitempty"`
+	BaselineEnvelope       XrayBaselineEnvelope               `json:"baseline_envelope"`
 	RampSteps              []string                `json:"ramp_steps,omitempty"`
 	NextCommand            string                  `json:"next_command"`
 }
@@ -684,5 +686,22 @@ External commit-replay audits across 12 code families govern seven brownfield pr
 
 - **Generated, Vendored, Locale & Non-Prod Predicates (`file_role.go`):** `IsGeneratedArtifactFileName`, `HasGeneratedFileHeader`, `IsLocaleDataPath`, `IsAuxiliaryNonProdDirSegment`, `IsAuxiliaryNonProdFile`, `HasVendoredAssetPath`, and `HasVendoredAssetHeader`.
 - **Rust Non-Prod Lexical View (`lexical_view.go`):** `StripRustNonProdSpans` blanks Rust line and block comments, inline `#[cfg(test)]` items, and `quote!` templates. It preserves every newline byte for 1:1 line numbering and keeps string literals intact.
+
+### Polyglot X-Ray Precision & Monorepo Manifest Parity
+
+- **Root-Anchored Host-Path Literals:** `physast.ContainsForbiddenLiteral` matches root-anchored `/home/<seg>`, `/Users/<seg>`, and `/var/home/<seg>` paths, including non-placeholder `file://` URIs. It rejects relative imports (`../home/...`), in-repo subpaths, and HTTP URL segments.
+- **Receiver-Aware JS/TS `CWE-78` Shell Sinks:** `physast.HasJSDynamicChildProcessExec` resolves ESM and CommonJS `child_process` and `node:child_process` bindings for namespace and named `exec` calls. Non-process `.exec(...)` methods (`DatabaseSync.exec`, `RegExp.exec`) do not trigger shell-injection findings.
+- **Polymorphic Void/Unit No-Op Callbacks (`substrate/src/nomos/modules/verify/polyast/noopcb/`):** `noopcb.IsPolymorphicNoOpCallback` exempts pure `{}` void/Unit `override` methods (Kotlin, Java `@Override`, C#). It also exempts Rust `impl <Trait> for <Type>` unit handlers lacking `TODO`, `todo!`, `unimplemented!`, or `throw` markers.
+- **Workspace Package-Bin & Installed-SDK Skill Drift:** `physast.MergePackageScriptsAndBins` indexes workspace `package.json` dependency binaries (including `<name>-cli` stems and `bin` maps) for `bun`/`pnpm`/`yarn run`. Instruction drift skips ellipsis placeholder links targeting `/abs/path`. `physast.IsInstalledPackageDocLine` skips repo-root `dead_path` checks on external installed-SDK prose lines.
+- **Monorepo Entrypoint & Dependency Leverage Parity:** Nested workspace `package.json` directories probe `physast.NestedWorkspaceEntryStems`, and `.gradle.kts` files classify as tooling configs rather than JVM `main` roots. `physast.ScanManifestDependencyFanIn` aggregates `apps/*`, `packages/*`, `crates/*`, and `native/*` manifests when root manifests omit direct dependencies, ignoring `workspace:*` links.
+
+### Shared Structural Markdown Front-End, Canonical Agent-Surface SSoT & Benign-Lookalike Precision
+
+- **Shared Markdown Front-End (`core/workspace/mddoc`):** Zero-dependency parser emitting typed line blocks (`BlockFrontmatter`, `BlockHeading`, `BlockFencedCode`, `BlockTableRow`, `BlockTableDivider`, `BlockBlockquote`, `BlockList`, `BlockParagraph`). It extracts HTML comment spans, inline code spans, Markdown links, and `ProseOnly` text. `ASC-INS-01`, `ScanRepoInstructionDrift`, and `ScanNeverCoverage` share this single parsing front-end.
+- **Canonical Agent-Surface Registry (`core/workspace/agent_surface.go`):** Single source of truth for agent file roles. It exposes `ClassifyAgentFileRole` (`AgentRoleNone`, `AgentRoleControlConfig`, `AgentRoleSkillCatalog`), `IsRepoAgentGovernanceConfig`, `IsInstructionOrRuleRelPath`, and `IsAgentControlPlaneRelPath`. It also exposes `RootGovernanceProsePaths` and `AgentHookConfigPaths`. Repo-governing IDE configs stay separate from exported `SKILL.md` and `PERSONA.md` skill catalogues. Catalogue files stay scanned for hostile payloads. X-Ray counts them in `SkillCatalogFiles` instead of `AgentConfigFiles`.
+- **Typed Ingress Scoring (`xray/scoring.go`):** `boundedAgentIngressPenalty` filters findings strictly via `AgentIngressFinding.IsHostile()`.
+- **Loop-Header & Bare-Fetch Precision (`polyast`):** Bare `fetch(...)` direct HTTP detection applies strictly to `typescript`, `javascript`, and `svelte`. One-shot foreach and range loop-header iterables evaluate at enclosing `prevLoopDepth` instead of loop body depth. Same-line direct and transitive hits sharing one base sink category deduplicate.
+- **Instruction Drift Unit-Root Resolution (`sensorsummary`):** `ScanRepoInstructionDrift` indexes workspace unit roots (`SKILL.md`, `PERSONA.md`, `bundle.json`, `plugin.json`, `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `composer.json`, `Gemfile`). Unit-relative script paths therefore resolve cleanly. Inline backtick spans skip target-output authoring directives (such as ``Write the bridge contract (`docs/CONTRACT.md`)``).
+- **Benign-Lookalike Corpus Gate (`xray/benign_lookalikes_test.go`):** Regression suite asserting zero hostile alerts and zero false-positive `HangoverScore` inflation. It covers defensive threat-catalogue skill markdown, polyglot one-shot loop iterables, UTR-51 emoji prose, and clean repo-local hooks.
 
 Run `nomos verify` to execute all registered DoD quality gates and confirm exit code `0`.

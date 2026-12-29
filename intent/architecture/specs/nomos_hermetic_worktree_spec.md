@@ -165,6 +165,7 @@ type TaintEdge struct {
 	SourceTool string     `json:"source_tool"`
 	Resource   string     `json:"resource"`
 	RecordedAt string     `json:"recorded_at"`
+	HeadSHA    string     `json:"head_sha,omitempty"`
 }
 
 // CapabilityFlowGraph stores active session taint edges for compositional PreToolUse enforcement (#CapabilityFlowGraph).
@@ -227,12 +228,14 @@ package agentingress
 
 // AgentIngressFinding reports one deterministic Law 7 agent supply-chain finding (#AgentIngressFinding).
 type AgentIngressFinding struct {
-	RuleID  string `json:"rule_id"`
-	File    string `json:"file"`
-	Line    int    `json:"line"`
-	Summary string `json:"summary"`
-	Remedy  string `json:"remedy"`
-	SHA256  string `json:"sha256,omitempty"`
+	RuleID      string `json:"rule_id"`
+	File        string `json:"file"`
+	Line        int    `json:"line"`
+	Summary     string `json:"summary"`
+	Remedy      string `json:"remedy"`
+	SHA256      string `json:"sha256,omitempty"`
+	Disposition string `json:"disposition,omitempty"`
+	Confidence  string `json:"confidence,omitempty"`
 }
 ```
 
@@ -304,6 +307,8 @@ During `EDIT`, `nomos hook post-tool` invokes `PreviewWorktreeTwinSurfaceWarning
 
 `EvaluateToolFlow` never clears untrusted session taints optimistically during `PreToolUse`. Only a passing `nomos verify` run (exit code `0`) invokes `SanitizeWorkspaceExternalTaints` to clear `TaintUntrustedExternal` and `TaintMCPUntrustedIngress` while preserving `TaintCredentialSource`. Release sink detection tokenizes unquoted shell segments to detect flag-prefixed and wrapped commands (`git -C <dir> push`, `/usr/bin/git push`, `env git push`) without false positives inside quoted arguments. Git `pre-push` invokes `nomos hook pre-push` (`CheckWorkspaceReleaseTaint`) so subprocess wrappers cannot bypass active session taints.
 
+`TaintEdge` snapshots `HeadSHA` when recording untrusted external or MCP ingress inside a Git workspace. `CheckWorkspaceReleaseTaint` and pure `git push` evaluations allow pushing when `HEAD` still matches every active `edge.HeadSHA`. That commit must carry a `refs/notes/nomos/releases` attestation receipt. Any new commit, unattested `HEAD`, or non-push release sink remains fail-closed until `nomos verify` passes.
+
 `HookSessionTrace` sets `DirtyBehavioralEdits` when source mutations occur inside a workspace lacking discovered unit suites. `nomos hook stop` blocks exit until unit suites pass under `nomos verify` or post-edit execution succeeds. `FormatPlainHandshakeBannerWithRoot` emits `.tmp/tests/` regression-suite guidance when executable sources lack committed suites or under `--container-sandbox`.
 
 When a container or hermetic workspace starts with zero tracked baseline unit suites, `EvaluatePostToolHook` monitors net-new verification file creation outside `.tmp/`. On creating `tests/` or root suite files outside `.tmp/`, `nomos hook post-tool` emits a non-blocking deliverable-hygiene advisory recommending `.tmp/tests/` instead.
@@ -312,7 +317,9 @@ Under `--container-sandbox` or `NOMOS_CONTAINER_SANDBOX=1`, `SandboxPolicy.Denie
 
 `agentingress.EvaluateWorkspace` enforces five Law 7 static ingress rules across `nomos xray` and `nomos verify`. Rule `ASC-UNI-01` rejects Unicode Tags (`U+E0000..U+E007F`), BiDi overrides, zero-width invisibles, and non-emoji GlassWorm Variation Selectors. Rule `ASC-CFG-01` rejects unpinned 8-agent hooks, `folderOpen` tasks, `devcontainer` `initializeCommand`, and unpinned OpenCode plugins. Rule `ASC-CFG-01` also rejects project `*_BASE_URL` or auth helper redirects, `autoApprove` bypasses, and unpinned MCP STDIO or `headersHelper` servers. Rule `ASC-GIT-01` rejects `.gitmodules` carriage-return or symlink traps and unpinned non-LFS `.gitattributes` `filter=` drivers. Rule `ASC-CI-01` rejects `PromptPwnd` untrusted `github.event.*` interpolations inside AI agent GitHub Actions workflows.
 
-Rule `ASC-INS-01` (`RuleInstructionPayload`) rejects HTML-comment injections, pipe-to-shell loaders, base64 exec stagers, and covert non-disclosure directives in agent markdown files (`TC-ASC-10`).
+Rule `ASC-INS-01` (`RuleInstructionPayload`) rejects HTML-comment injections, pipe-to-shell loaders, base64 exec stagers, and covert non-disclosure directives in agent markdown files (`TC-ASC-10`). `AgentIngressFinding` adds typed `Disposition` (`"hostile"` or `"advisory"`) and `Confidence` (`"verified"` or `"heuristic"`) fields plus `IsHostile()`. This removes summary-prefix coupling across scorers and portals. Audited clean repo-local hooks emit `Disposition = "advisory"` and skip hostile penalties.
+
+`ASC-INS-01` parses Markdown via `core/workspace/mddoc`. It strips managed protocol blocks and skips frontmatter and table dividers. It requires unescaped shell pipes plus concrete payload feeders. Threat-catalogue inline code spans (such as `` `base64 -d \| sh` ``) produce zero false positives.
 
 `InstallHooks` installs `.user`-chained `post-merge` and `post-checkout` hooks calling `nomos hook git-ingress`. `nomos hook git-ingress` scans incoming file diffs, emits an alert banner, records `ShieldCategorySecurityAirlock` telemetry, and applies `TaintUntrustedExternal`. Under `git_ingress_mode: "quarantine"`, it moves unpinned auto-exec manifests into `.tmp/nomos-quarantine/`. During `SessionStart` and `nomos handshake`, `EvaluateSessionStartIngressPreflight` audits workspace manifests, emits `[NOMOS SECURITY ALERT]`, and applies `TaintUntrustedExternal`.
 
