@@ -75,14 +75,14 @@ func detectGoASTBackdoorSinks(slashRel string, data []byte) []string {
 	}
 	var hasTLS, hasShell, hasCred bool
 	ast.Inspect(node, func(n ast.Node) bool {
-		if !hasTLS && isGoDisabledTLSNode(n) {
+		if !hasTLS && IsGoDisabledTLSNode(n) {
 			hasTLS = true
 		}
 		if call, ok := n.(*ast.CallExpr); ok {
-			if !hasShell && isGoDynamicShellExecCall(call) {
+			if !hasShell && IsGoDynamicShellExecCall(call) {
 				hasShell = true
 			}
-			if !hasCred && isGoHostCredReadCall(call) {
+			if !hasCred && IsGoHostCredReadCall(call) {
 				hasCred = true
 			}
 		}
@@ -91,8 +91,8 @@ func detectGoASTBackdoorSinks(slashRel string, data []byte) []string {
 	return collectFlaggedSinkMsgs(hasTLS, cwe295GoMsg, hasShell, cwe78GoMsg, hasCred, cwe522Msg)
 }
 
-// isGoDisabledTLSNode reports whether n sets InsecureSkipVerify to true in a struct literal or assignment.
-func isGoDisabledTLSNode(n ast.Node) bool {
+// IsGoDisabledTLSNode reports whether n sets InsecureSkipVerify to true in a struct literal or assignment.
+func IsGoDisabledTLSNode(n ast.Node) bool {
 	if kv, ok := n.(*ast.KeyValueExpr); ok {
 		kIdent, kOK := kv.Key.(*ast.Ident)
 		vIdent, vOK := kv.Value.(*ast.Ident)
@@ -112,8 +112,8 @@ func isGoDisabledTLSNode(n ast.Node) bool {
 	return false
 }
 
-// isGoDynamicShellExecCall reports whether call executes a shell -c invocation with a non-constant command expression.
-func isGoDynamicShellExecCall(call *ast.CallExpr) bool {
+// IsGoDynamicShellExecCall reports whether call executes a shell -c invocation with a non-constant command expression.
+func IsGoDynamicShellExecCall(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
 		return false
@@ -212,8 +212,8 @@ func isStaticGoStringExpr(expr ast.Expr) bool {
 	}
 }
 
-// isGoHostCredReadCall reports whether call directly reads a hardcoded host credential-store file path.
-func isGoHostCredReadCall(call *ast.CallExpr) bool {
+// IsGoHostCredReadCall reports whether call directly reads a hardcoded host credential-store file path.
+func IsGoHostCredReadCall(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
 		return false

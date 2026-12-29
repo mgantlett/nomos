@@ -23,14 +23,11 @@ type loopSinkRule struct {
 }
 
 type funcLoopInfo struct {
-	file        string
-	lang        string
-	name        string
-	startLine   int
-	directSinks []string
-	callees     []string
-	loopCalls   []loopCallSite
-	directHits  []LoopAmplificationFinding
+	file, lang, name     string
+	startLine            int
+	directSinks, callees []string
+	loopCalls            []loopCallSite
+	directHits           []LoopAmplificationFinding
 }
 
 type loopCallSite struct {
@@ -57,17 +54,8 @@ var (
 	fixedLitLoopRe      = regexp.MustCompile(`\brange\s+\[\]|\bin\s+\[|\bof\s+\[`)
 	daemonOrRetryLoopRe = regexp.MustCompile(`^\s*for\s*\{\s*$|^\s*while\s*\(\s*(?:true|1)\s*\)|\bfor\s+(?:_\s*,\s*)?\w*\s*:?=\s*range\s+\w*[Tt]icker\b|\bfor\s*\(?\s*(?:(?:let|var)\s+)?(?:attempt|retry|tryIdx)\b|\b(?:for|while)\b[^;{]*(?:deadline|Date\.now\(\)|time\.Now\(\))|\bfor\s+(?:[A-Za-z_]\w*\s*,\s*)?turn\s*:?=\s*(?:0|1|range\b)`)
 	lazyMemoInitRe      = regexp.MustCompile(`\b(?:get_or_init|get_or_try_init|OnceLock|LazyLock|Lazy::new|lazy_static|OnceValue|OnceValues|lru_cache)\b|\bOnce\b.*\.\s*Do\s*\(`)
+	nonCalleeWords      = " if for while switch case return catch func function def fn class struct new make len cap append delete copy close panic recover range sizeof typeof string int int64 float64 bool byte rune error any print println super this self foreach select defer go elif match lambda require assert min max abs list dict set "
 )
-
-var nonCalleeKeywords = buildWordMap("if for while switch case return catch func function def fn class struct new make len cap append delete copy close panic recover range sizeof typeof string int int64 float64 bool byte rune error any print println super this self foreach select defer go elif match lambda require assert min max abs list dict set")
-
-func buildWordMap(words string) map[string]bool {
-	m := make(map[string]bool)
-	for _, w := range strings.Fields(words) {
-		m[w] = true
-	}
-	return m
-}
 
 // ScanCorpusLoopAmplifications detects direct/transitive loop I/O sinks and quadratic nested scans across 12 languages (@intent polyglot_ast_gate_spec.md #LoopAmplificationFinding).
 func ScanCorpusLoopAmplifications(sources map[string][]byte) []LoopAmplificationFinding {
@@ -327,7 +315,7 @@ func extractLineCallees(line, selfName string) []string {
 	var out []string
 	seen := make(map[string]bool)
 	for _, m := range callTokenRe.FindAllStringSubmatch(line, -1) {
-		if qual, id := m[1], m[2]; len(id) >= 2 && !nonCalleeKeywords[strings.ToLower(id)] && !strings.EqualFold(id, selfName) {
+		if qual, id := m[1], m[2]; len(id) >= 2 && !strings.Contains(nonCalleeWords, " "+strings.ToLower(id)+" ") && !strings.EqualFold(id, selfName) {
 			tok := id
 			if qual != "" && qual != "this" && qual != "self" {
 				tok = qual + "." + id

@@ -112,7 +112,15 @@ func isStringOrBufferLinearLine(trimmed string, stringVars map[string]bool) bool
 }
 
 func isFuncLoopCall(lang, line string) bool {
-	return funcLoopCallRe.MatchString(line) && (lang != "rust" || rustIterChainRe.MatchString(line))
+	if !funcLoopCallRe.MatchString(line) || (lang == "rust" && !rustIterChainRe.MatchString(line)) {
+		return false
+	}
+	if c := strings.Index(line, "]."); c > 1 {
+		if o := strings.LastIndexByte(line[:c], '['); o >= 0 {
+			return strings.Contains(line[o+1:c], "...") || strings.Count(line[o+1:c], ",") > 3
+		}
+	}
+	return true
 }
 
 func joinChainedDotLine(bodyLines []string, idx int, trimmed string) string {

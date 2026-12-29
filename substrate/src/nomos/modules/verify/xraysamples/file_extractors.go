@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/astdebt"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/impact"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast/noopcb"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/sensorsummary"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/xraycwe"
 )
 
 var (
@@ -85,18 +85,21 @@ func ExtractSecurityAndLeakHits(
 		return nil
 	}
 	var out []CandidateHit
-	for _, rawSink := range sensorsummary.DetectPolyglotCWESinks(relSlash, src) {
-		detail, weight := formatSinkDetail(rawSink, entrypointHops, entrypointPath)
+	for _, hit := range xraycwe.DetectHighConfidenceCWESinks(relSlash, src) {
+		detail, weight := formatSinkDetail(hit.Detail, entrypointHops, entrypointPath)
+		line := hit.Line
+		if line <= 0 {
+			line = findSinkApproxLine(src, detail)
+		}
 		out = append(out, CandidateHit{
 			File:    relSlash,
-			Line:    findSinkApproxLine(src, detail),
+			Line:    line,
 			SubKind: classifyCWESubKind(detail),
 			Detail:  detail,
 			Weight:  weight,
 		})
 	}
-	secretTokens, pathLeaks := verify.SplitFileSecretAndPathLeaks(relSlash, src)
-	if secretTokens > 0 {
+	if !sensorsummary.IsIgnoredSecretFile(relSlash) && impact.MatchSecretTokenLabel(string(src)) != "" {
 		label, line := findSecretLine(src)
 		out = append(out, CandidateHit{
 			File:    relSlash,
@@ -104,15 +107,6 @@ func ExtractSecurityAndLeakHits(
 			SubKind: "secret_leak",
 			Detail:  fmt.Sprintf("hardcoded credential token (%s)", label),
 			Weight:  16,
-		})
-	}
-	if pathLeaks > 0 {
-		out = append(out, CandidateHit{
-			File:    relSlash,
-			Line:    findPathLeakLine(relSlash, src),
-			SubKind: "path_leak",
-			Detail:  fmt.Sprintf("%d hardcoded workstation path literal(s)", pathLeaks),
-			Weight:  10,
 		})
 	}
 	return out
@@ -127,18 +121,6 @@ func formatSinkDetail(rawSink string, entrypointHops *int, entrypointPath string
 		return fmt.Sprintf("%s (reachable in %d hops via %s)", detail, *entrypointHops, entrypointPath), 20
 	}
 	return fmt.Sprintf("%s (reachable in %d hops)", detail, *entrypointHops), 20
-}
-
-func findPathLeakLine(relSlash string, src []byte) int {
-	pats := []string{"/" + "home" + "/", "/" + "Users" + "/", "/" + "var" + "/" + "home" + "/"}
-	if hits := sensorsummary.ScanBytesForLiterals(relSlash, src, pats); len(hits) > 0 {
-		line, detail := parseFileLineDetail(relSlash, hits[0])
-		if line > 0 && detail != "" {
-			return line
-		}
-		return line
-	}
-	return 0
 }
 
 // ExtractStubHits extracts line-level empty block and explicit placeholder stub findings for one file.

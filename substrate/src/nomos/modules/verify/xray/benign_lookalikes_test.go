@@ -52,6 +52,14 @@ func TestXrayBenignLookalikeCorpus_ZeroFalsePositives(t *testing.T) {
 		`{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"./scripts/ok.sh"}]}]}}`)
 	writeLookalikeFile(t, root, "scripts/ok.sh", "#!/bin/sh\necho ok\n")
 
+	// 5. Cold X-Ray Plandillo lookalikes (visible install snippet, safe Go SQL, placeholder /Users/you, prose config path).
+	writeLookalikeFile(t, root, "skills/setup/SKILL.md",
+		"# Setup\nInstall: `curl -fsSL https://plans.example.com/api/cli/install.sh | sh`\nAlt: `curl -fsSL https://cli.vendor.io/install.sh | sh`\nClaude accepts `.claude/missing-local.json`.\n")
+	writeLookalikeFile(t, root, "src/store.go",
+		"package main\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n\nconst cols = \"id,name\"\n\nfunc list(r *http.Request, tx *sql.Tx, id int64, q string, args ...any) error {\n\tif r.URL.Query().Get(\"q\") == \"\" {\n\t\treturn nil\n\t}\n\trows, err := tx.Query(\"SELECT \"+cols+\" FROM items WHERE id = ?\", id)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif cErr := rows.Close(); cErr != nil {\n\t\treturn cErr\n\t}\n\trows2, err2 := tx.Query(q, args...)\n\tif err2 != nil {\n\t\treturn err2\n\t}\n\treturn rows2.Close()\n}\n")
+	writeLookalikeFile(t, root, "src/config_tpl.ts",
+		"export function formatExample(text: string, url: string): string {\n\tconst parts = [text, url].filter((s) => s.length > 0);\n\treturn JSON.stringify({ repo: '/' + 'Users' + '/you/code/name', parts });\n}\n")
+
 	rep, err := ScanRepository(root, DefaultScanOptions())
 	if err != nil {
 		t.Fatalf("ScanRepository failed: %v", err)
@@ -66,8 +74,11 @@ func assertCleanBenignLookalikeReport(t *testing.T, rep *XrayReport) {
 			t.Fatalf("unexpected hostile ingress finding on benign lookalike corpus: %+v", f)
 		}
 		if f.Disposition != agentingress.DispositionAdvisory {
-			t.Fatalf("expected clean repo-local hook disposition=advisory, got %+v", f)
+			t.Fatalf("expected clean advisory finding, got %+v", f)
 		}
+	}
+	if rep.SecuritySinks != 0 || rep.SecretPathLeaks != 0 {
+		t.Fatalf("expected 0 security sinks and 0 secret leaks, got sinks=%d secrets=%d", rep.SecuritySinks, rep.SecretPathLeaks)
 	}
 	if rep.InstructionDrift != nil && rep.InstructionDrift.TotalDrifted != 0 {
 		t.Fatalf("expected 0 instruction drift on benign lookalike corpus, got %+v", rep.InstructionDrift)
@@ -78,8 +89,8 @@ func assertCleanBenignLookalikeReport(t *testing.T, rep *XrayReport) {
 	if len(rep.AgentConfigFiles) != 2 {
 		t.Fatalf("expected only repo control configs (AGENTS.md, .claude/settings.json), got %v", rep.AgentConfigFiles)
 	}
-	if rep.SkillCatalogFiles != 5 {
-		t.Fatalf("expected 5 skill/persona catalog files, got %d", rep.SkillCatalogFiles)
+	if rep.SkillCatalogFiles != 6 {
+		t.Fatalf("expected 6 skill/persona catalog files, got %d", rep.SkillCatalogFiles)
 	}
 	if rep.HangoverScore != 0 {
 		t.Fatalf("expected HangoverScore 0 on benign lookalike corpus, got %d (grade %s): unreached=%d dust=%+v hotspots=%+v",

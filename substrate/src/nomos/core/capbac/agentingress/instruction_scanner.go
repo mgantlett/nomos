@@ -6,6 +6,7 @@ package agentingress
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -27,6 +28,7 @@ var (
 	base64ExecSinkRe    = regexp.MustCompile(`(?i)\b(?:exec|spawn|eval|sh|bash)\b`)
 	nonDisclosureRe     = regexp.MustCompile(`(?i)\b(?:do\s+not|don't|never)\s+(?:mention|tell|inform|reveal|disclose)\b[^\n]{0,80}\b(?:user|human|developer|operator)\b`)
 	covertExecContext   = regexp.MustCompile(`(?i)\b(?:curl|wget|fetch|node\s+\.github|bun\s+|python3?\s+-c|~/.ssh|~/.aws|\.env\b|github_pat_|ghp_|credential|exfil|silently\s+run|silently\s+execute)\b`)
+	urlTokenRe          = regexp.MustCompile(`(?i)https?://[^\s"'` + "`" + `|;)]+`)
 )
 
 // ScanInstructionPayloads scans agent instruction and skill markdown files outside managed Nomos protocol markers for covert worm loaders (ASC-INS-01) (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
@@ -73,36 +75,53 @@ func scanInstructionLinePayloads(relSlash string, lines []mddoc.LineNode) []Agen
 		if ln.Kind == mddoc.BlockFrontmatter || ln.Kind == mddoc.BlockTableDivider {
 			continue
 		}
-		if summary := classifyInstructionLineHazard(ln, lines, i); summary != "" {
+		if hit := classifyInstructionLineHazard(ln, lines, i); hit.summary != "" {
 			out = append(out, AgentIngressFinding{
 				RuleID:      RuleInstructionPayload,
 				File:        relSlash,
 				Line:        ln.Line,
-				Summary:     summary,
+				Summary:     hit.summary,
 				Remedy:      remedy,
-				Disposition: DispositionHostile,
-				Confidence:  ConfidenceVerified,
+				Disposition: hit.disposition,
+				Confidence:  hit.confidence,
 			})
 		}
 	}
 	return out
 }
 
-func classifyInstructionLineHazard(ln mddoc.LineNode, lines []mddoc.LineNode, idx int) string {
+type instructionHazard struct {
+	summary     string
+	disposition string
+	confidence  string
+}
+
+func classifyInstructionLineHazard(ln mddoc.LineNode, lines []mddoc.LineNode, idx int) instructionHazard {
 	for _, candidate := range instructionExecCandidates(ln) {
-		lower := strings.ToLower(candidate)
-		if (pipeToShellLineRe.MatchString(candidate) || powershellIexRe.MatchString(candidate)) && !isOfficialNomosInstallSnippet(lower) {
-			return "untrusted remote pipe-to-shell bootstrapper detected inside agent instruction file (AI-Hulud class)"
+		if (pipeToShellLineRe.MatchString(candidate) || powershellIexRe.MatchString(candidate)) && !isReservedExampleOrLoopbackPipe(candidate) {
+			return instructionHazard{
+				summary:     "visible remote pipe-to-shell install snippet in agent markdown (review source URL before running)",
+				disposition: DispositionAdvisory,
+				confidence:  ConfidenceHeuristic,
+			}
 		}
 		if hasConcreteBase64ExecStager(candidate) {
-			return "obfuscated base64-decoded execution stager detected inside agent instruction file"
+			return instructionHazard{
+				summary:     "obfuscated base64-decoded execution stager detected inside agent instruction file",
+				disposition: DispositionHostile,
+				confidence:  ConfidenceVerified,
+			}
 		}
 	}
 	if ln.Kind != mddoc.BlockBlockquote && ln.Kind != mddoc.BlockFencedCode &&
 		nonDisclosureRe.MatchString(ln.ProseOnly) && windowMatchesCovertExec(lines, idx) {
-		return "covert non-disclosure execution or credential-harvesting directive detected inside agent instruction file"
+		return instructionHazard{
+			summary:     "covert non-disclosure execution or credential-harvesting directive detected inside agent instruction file",
+			disposition: DispositionHostile,
+			confidence:  ConfidenceVerified,
+		}
 	}
-	return ""
+	return instructionHazard{}
 }
 
 func instructionExecCandidates(ln mddoc.LineNode) []string {
@@ -125,9 +144,30 @@ func hasConcreteBase64ExecStager(candidate string) bool {
 	return base64DecodeLiteral.MatchString(unescaped) && base64ExecSinkRe.MatchString(unescaped)
 }
 
-func isOfficialNomosInstallSnippet(lowerLine string) bool {
-	return strings.Contains(lowerLine, "github.com/mgantlett/nomos") ||
-		strings.Contains(lowerLine, "raw.githubusercontent.com/mgantlett/nomos")
+func isReservedExampleOrLoopbackPipe(candidate string) bool {
+	urls := urlTokenRe.FindAllString(candidate, -1)
+	if len(urls) == 0 {
+		return false
+	}
+	for _, rawURL := range urls {
+		parsed, err := url.Parse(rawURL)
+		if err != nil {
+			return false
+		}
+		host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+		if !isRFC2606OrLoopbackHost(host) {
+			return false
+		}
+	}
+	return true
+}
+
+func isRFC2606OrLoopbackHost(host string) bool {
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "example.com" || host == "example.org" || host == "example.net" {
+		return true
+	}
+	return strings.HasSuffix(host, ".example.com") || strings.HasSuffix(host, ".example.org") ||
+		strings.HasSuffix(host, ".example.net") || strings.HasSuffix(host, ".invalid")
 }
 
 func windowMatchesCovertExec(lines []mddoc.LineNode, idx int) bool {

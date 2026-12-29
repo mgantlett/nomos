@@ -190,7 +190,7 @@ func evalBacktickSpan(
 	}
 	pathPart, symPart := splitFileAndFragment(tok)
 	clean := strings.TrimPrefix(pathPart, "./")
-	if !isAnchoredRepoFilePath(clean, ctx.topLevelDirs) || ctx.subpkgPaths[clean] {
+	if shouldSkipBacktickPath(clean, symPart, ctx) {
 		return out
 	}
 	f := verifyTargetPathAndSymbol(relFile, lineNo, clean, symPart, "referenced path absent from repository", ctx)

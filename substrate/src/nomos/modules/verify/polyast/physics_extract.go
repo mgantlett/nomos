@@ -356,7 +356,7 @@ func parseSingleBraceField(lang, t string) (recordField, bool) {
 		return makeRecordField(strings.TrimPrefix(m[1], "$"), m[3], m[2] == "?"), true
 	}
 	if cStyleLangs[lang] {
-		if m := cStyleFieldRe.FindStringSubmatch(t); len(m) == 3 && !nonCalleeKeywords[strings.ToLower(m[2])] {
+		if m := cStyleFieldRe.FindStringSubmatch(t); len(m) == 3 && !strings.Contains(nonCalleeWords, " "+strings.ToLower(m[2])+" ") {
 			return makeRecordField(m[2], m[1], false), true
 		}
 	}

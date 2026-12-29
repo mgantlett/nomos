@@ -22,6 +22,7 @@ import (
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast/noopcb"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/sensorsummary"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/xraycwe"
 )
 
 const maxScannableFileBytes = 1024 * 1024
@@ -239,15 +240,15 @@ func computeImplementationMetrics(relSlash, lang string, loc int, data []byte, t
 		}
 		stubs += countExplicitStubsOutsideSpans(lang, metricData, eval.Functions)
 	}
-	sinks := len(sensorsummary.DetectPolyglotCWESinks(relSlash, metricData))
+	sinks := len(xraycwe.DetectHighConfidenceCWESinks(relSlash, metricData))
 	maxParams, maxNesting, highArity, deepNest := astdebt.SummarizeFileArityAndNesting(
 		relSlash, metricData, astdebt.MaxFunctionParams, astdebt.MaxFunctionNesting,
 	)
 	unchecked := verify.CountFileUncheckedErrors(relSlash, metricData)
-	secretTokens, pathLeaks := verify.SplitFileSecretAndPathLeaks(relSlash, data)
+	secretTokens := countColdSecretTokens(relSlash, data)
 	workarounds := sensorsummary.CountUntrackedWorkarounds(relSlash, data)
 	maxComp, maxFnLOC, oversized := summarizeFunctionBounds(funcs, thresholds)
-	fm := fileEvalMetrics{
+	return fileEvalMetrics{
 		relSlash:     relSlash,
 		lang:         lang,
 		loc:          loc,
@@ -259,15 +260,20 @@ func computeImplementationMetrics(relSlash, lang string, loc int, data []byte, t
 		stubs:        stubs,
 		sinks:        sinks,
 		unchecked:    unchecked,
-		secretLeak:   secretTokens + pathLeaks,
+		secretLeak:   secretTokens,
 		secretTokens: secretTokens,
-		pathLeaks:    pathLeaks,
 		highArity:    highArity,
 		deepNest:     deepNest,
 		workarounds:  workarounds,
 		funcs:        funcs,
+	}, oversized
+}
+
+func countColdSecretTokens(relSlash string, data []byte) int {
+	if !sensorsummary.IsIgnoredSecretFile(relSlash) && impact.MatchSecretTokenLabel(string(data)) != "" {
+		return 1
 	}
-	return fm, oversized
+	return 0
 }
 
 func applyImplementationMetrics(fm fileEvalMetrics, oversized int, hotspot *XrayHotspot, acc *scanAccumulator) {

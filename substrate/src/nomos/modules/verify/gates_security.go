@@ -341,22 +341,21 @@ func evaluateAgentIngressGate(
 		}
 		baselinePins = agentingress.LoadBaselinePins(pinRoot)
 	}
-	findings := agentingress.EvaluateWorkspace(targetRoot, explicitPins, baselinePins)
-	if len(findings) == 0 {
-		return nil
-	}
-	lines := make([]string, 0, len(findings))
-	for _, f := range findings {
+	var lines []string
+	var remedy string
+	for _, f := range agentingress.EvaluateWorkspace(targetRoot, explicitPins, baselinePins) {
+		if !f.IsHostile() {
+			continue
+		}
+		if remedy == "" {
+			remedy = f.Remedy
+		}
 		lines = append(lines, agentingress.FormatFindingLine(f))
 	}
-	return spec.Fail(
-		fmt.Sprintf("detected %d agent supply-chain ingress violation(s): %s", len(findings), strings.Join(lines, "; ")),
-		findings[0].Remedy,
-	)
-}
-
-func isConfigFile(base string) bool {
-	return base == "nomos.yaml"
+	if len(lines) == 0 {
+		return nil
+	}
+	return spec.Fail(fmt.Sprintf("detected %d agent supply-chain ingress violation(s): %s", len(lines), strings.Join(lines, "; ")), remedy)
 }
 
 func pathInRoots(path string, roots []string, defaultRoot string) bool {
@@ -374,7 +373,7 @@ func pathInRoots(path string, roots []string, defaultRoot string) bool {
 
 func isIntentConfigPath(path string, intentRoots, substrateRoots []string) bool {
 	clean := strings.TrimPrefix(filepath.ToSlash(path), "/")
-	if !isConfigFile(filepath.Base(clean)) {
+	if filepath.Base(clean) != "nomos.yaml" {
 		return false
 	}
 	// Root-level configuration is the canonical intent plane SSoT

@@ -144,7 +144,7 @@ func TestScanRepository_DayZeroVerifyParitySensorsAndHashedBundles(t *testing.T)
 	magic.WriteString("package svc\n\nfunc run() error { return nil }\n")
 	magic.WriteString("func Overloaded(a, b, c, d, e, f, g, h, i int) int {\n\t_ = run()\n")
 	magic.WriteString("\tif a > 0 {\n\t\tfor j := 0; j < b; j++ {\n\t\t\tif c > 0 {\n\t\t\t\tswitch d {\n\t\t\t\tcase 1:\n\t\t\t\t\tif e > 0 {\n\t\t\t\t\t\tfor k := 0; k < f; k++ {\n\t\t\t\t\t\t\treturn k\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n")
-	magic.WriteString("\tconst hostCfg = \"/" + "Users" + "/dev/app.yaml\"\n\t_ = hostCfg\n\t_ = []string{\n")
+	magic.WriteString("\tconst sampleTok = \"ghp" + "_" + strings.Repeat("A", 36) + "\"\n\t_ = sampleTok\n\t_ = []string{\n")
 	for idx := 0; idx < 12; idx++ {
 		magic.WriteString("\t\t\"REPEATED_MAGIC_LITERAL\",\n")
 	}
@@ -171,8 +171,8 @@ func TestScanRepository_DayZeroVerifyParitySensorsAndHashedBundles(t *testing.T)
 		t.Fatalf("unexpected hotspot payload: %+v", rep.Hotspots)
 	}
 	joinedReasons := strings.Join(rep.Hotspots[0].Reasons, ",")
-	if !strings.Contains(joinedReasons, "path_leaks=1") || strings.Contains(joinedReasons, "secret_leaks=") {
-		t.Fatalf("expected path_leaks=1 without secret_leaks= for host path literal, got reasons %v", rep.Hotspots[0].Reasons)
+	if !strings.Contains(joinedReasons, "secret_leaks=1") {
+		t.Fatalf("expected secret_leaks=1 for credential token, got reasons %v", rep.Hotspots[0].Reasons)
 	}
 }
 

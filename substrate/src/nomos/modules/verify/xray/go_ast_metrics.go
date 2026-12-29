@@ -109,9 +109,9 @@ func isUnconditionalGoSkipFunc(fn *ast.FuncDecl) bool {
 	return sel.Sel.Name == "Skip" || sel.Sel.Name == "Skipf" || sel.Sel.Name == "SkipNow"
 }
 
-// ScanInstructionDrift audits agent instruction and skill files in rootDir and returns an XrayInstructionDrift summary (@intent polyglot_ast_gate_spec.md #XrayInstructionDrift).
+// ScanInstructionDrift audits agent instruction and skill files in rootDir using high-confidence structural rules (@intent polyglot_ast_gate_spec.md #XrayInstructionDrift).
 func ScanInstructionDrift(rootDir string, _ []string, _ map[string]map[string]bool) *XrayInstructionDrift {
-	sum := sensorsummary.ScanRepoInstructionDrift(rootDir)
+	sum := sensorsummary.ScanHighConfidenceRepoInstructionDrift(rootDir)
 	if sum == nil {
 		return nil
 	}

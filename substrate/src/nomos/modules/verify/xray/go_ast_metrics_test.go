@@ -37,7 +37,7 @@ func TestScanRepositoryInstructionDriftWorkaroundsAndRamp(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(svcDir, "main.go"), []byte(goCode), 0644); err != nil {
 		t.Fatalf("write main.go: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("Check `svc/missing.go` before editing.\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("Check [svc/missing.go](svc/missing.go) before editing.\n"), 0644); err != nil {
 		t.Fatalf("write CLAUDE.md: %v", err)
 	}
 

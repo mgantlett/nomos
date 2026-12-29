@@ -37,15 +37,16 @@ type InstructionDriftSummary struct {
 }
 
 type repoDriftContext struct {
-	rootDir      string
-	topLevelDirs map[string]bool
-	subpkgPaths  map[string]bool
-	hasPkgJSON   bool
-	npmScripts   map[string]bool
-	pkgBins      map[string]bool
-	hasMakefile  bool
-	makeTargets  map[string]bool
-	symbolCache  map[string]map[string]bool
+	rootDir            string
+	topLevelDirs       map[string]bool
+	subpkgPaths        map[string]bool
+	hasPkgJSON         bool
+	npmScripts         map[string]bool
+	pkgBins            map[string]bool
+	hasMakefile        bool
+	makeTargets        map[string]bool
+	symbolCache        map[string]map[string]bool
+	highConfidenceOnly bool
 }
 
 type optionalBaselineBounds struct {
@@ -57,6 +58,15 @@ type optionalBaselineBounds struct {
 
 // ScanRepoInstructionDrift audits root and nested CLAUDE.md, AGENTS.md, SKILL.md, .cursor/rules/*.mdc, and .claude/commands/*.md files.
 func ScanRepoInstructionDrift(rootDir string) *InstructionDriftSummary {
+	return scanRepoInstructionDrift(rootDir, false)
+}
+
+// ScanHighConfidenceRepoInstructionDrift audits instruction drift for cold X-Ray, skipping bare prose backtick path guesses.
+func ScanHighConfidenceRepoInstructionDrift(rootDir string) *InstructionDriftSummary {
+	return scanRepoInstructionDrift(rootDir, true)
+}
+
+func scanRepoInstructionDrift(rootDir string, highConfidenceOnly bool) *InstructionDriftSummary {
 	absRoot, err := filepath.Abs(strings.TrimSpace(rootDir))
 	if err != nil {
 		return nil
@@ -66,6 +76,7 @@ func ScanRepoInstructionDrift(rootDir string) *InstructionDriftSummary {
 		return nil
 	}
 	ctx := buildRepoDriftContext(absRoot)
+	ctx.highConfidenceOnly = highConfidenceOnly
 	sum := &InstructionDriftSummary{FilesChecked: len(candidates)}
 	seen := make(map[string]bool)
 	for _, rel := range candidates {
@@ -134,6 +145,13 @@ func resolveInstructionDriftCeiling(absRoot string, strictMode bool) (int, bool)
 		return 0, false
 	}
 	return 0, strictMode
+}
+
+func shouldSkipBacktickPath(clean, symPart string, ctx *repoDriftContext) bool {
+	if ctx.highConfidenceOnly && symPart == "" {
+		return true
+	}
+	return !isAnchoredRepoFilePath(clean, ctx.topLevelDirs) || ctx.subpkgPaths[clean]
 }
 
 func recordDriftFinding(sum *InstructionDriftSummary, f InstructionDriftFinding) {
