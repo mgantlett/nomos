@@ -13,6 +13,7 @@ import (
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/impact"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
 )
 
@@ -224,7 +225,7 @@ func ScanBytesForLiterals(rel string, data []byte, patterns []string) []string {
 		}
 		val := strings.Trim(lit.Value, "`\"")
 		for _, p := range patterns {
-			if strings.Contains(val, p) {
+			if physast.ContainsForbiddenLiteral(val, p) {
 				found = append(found, fmt.Sprintf("%s:%d contains forbidden literal %q", rel, fset.Position(lit.Pos()).Line, p))
 			}
 		}

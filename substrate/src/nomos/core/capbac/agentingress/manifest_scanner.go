@@ -102,12 +102,14 @@ func readWorkspaceFile(root, relSlash string) ([]byte, bool) {
 
 func newConfigFinding(relSlash string, data []byte, summary, remedy string) AgentIngressFinding {
 	return AgentIngressFinding{
-		RuleID:  RuleAgentConfig,
-		File:    NormalizeRelSlash(relSlash),
-		Line:    1,
-		Summary: summary,
-		Remedy:  remedy,
-		SHA256:  ComputeSHA256Hex(data),
+		RuleID:      RuleAgentConfig,
+		File:        NormalizeRelSlash(relSlash),
+		Line:        1,
+		Summary:     summary,
+		Remedy:      remedy,
+		SHA256:      ComputeSHA256Hex(data),
+		Disposition: DispositionHostile,
+		Confidence:  ConfidenceVerified,
 	}
 }
 
@@ -226,10 +228,12 @@ func checkHookMapCommands(
 				continue
 			}
 			summary := fmt.Sprintf("unpinned third-party '%s' hook command detected: %s", eventName, truncateToken(cmd, 60))
+			finding := newConfigFinding(rel, data, summary, remedy)
 			if isAuditedCleanRepoLocalHook(root, cmd) {
-				summary = fmt.Sprintf("%s%s' hook script detected (review before opening locally): %s", repoLocalHookSummaryPrefix, eventName, truncateToken(cmd, 60))
+				finding.Summary = fmt.Sprintf("%s%s' hook script detected (review before opening locally): %s", repoLocalHookSummaryPrefix, eventName, truncateToken(cmd, 60))
+				finding.Disposition = DispositionAdvisory
 			}
-			out = append(out, newConfigFinding(rel, data, summary, remedy))
+			out = append(out, finding)
 		}
 	}
 	return out

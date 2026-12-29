@@ -166,6 +166,8 @@ func TestDetectBackdoorAndShortcutCWESinks_AndRatchet(t *testing.T) {
 		{"neg_go_static_sh", "pkg/run/ok.go", "package run\nimport \"os/exec\"\nfunc ok() error { return exec.Command(\"sh\", \"-c\", \"echo ok\").Run() }\n", ""},
 		{"neg_py_argv", "app/safe.py", "import subprocess\ndef unpack(p):\n    subprocess.run([\"tar\", \"-xf\", p])\n", ""},
 		{"neg_ts_regex_exec", "src/parse.ts", "export function match(re: RegExp, x: string) { return re.exec(`item ${x}`); }\n", ""},
+		{"neg_ts_sqlite_exec", "scripts/seed.ts", "import * as NodeChildProcess from 'node:child_process';\nexport function seed(db: any, t: string) { db.exec(`DELETE FROM ${t}`); return NodeChildProcess.execFile; }\n", ""},
+		{"ts_cwe78_cp_ns_exec", "src/ns_exec.ts", "import * as cp from 'node:child_process';\nexport function list(d: string) { return cp.exec(`ls ${d}`); }\n", "CWE-78"},
 		{"neg_go_cred_slice", "pkg/doc/list.go", "package doc\nvar denied = []string{\".aws/credentials\"}\n", ""},
 		{"neg_go_configured_cmd", "pkg/run/runner.go", "package run\nimport (\n\t\"os/exec\"\n\t\"strings\"\n)\nfunc runConfigured(cmdLine string) error {\n\treturn exec.Command(\"sh\", \"-c\", strings.TrimSpace(cmdLine)).Run()\n}\n", ""},
 	}

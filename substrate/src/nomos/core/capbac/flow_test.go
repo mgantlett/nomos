@@ -1,6 +1,13 @@
 package capbac_test
 
 import (
+	"bytes"
+	"compress/zlib"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -239,5 +246,128 @@ func TestCapabilityFlowGraph_QuotedPipeAndAllowedDomains(t *testing.T) {
 		CommandLine: "curl -fsS https://localhost:8080/health",
 	}); !dec.Allowed || dec.Role != capbac.FlowRoleNeutral {
 		t.Fatalf("expected localhost curl to stay neutral, got %+v", dec)
+	}
+}
+
+func writeTestLooseObject(t *testing.T, gitDir, kind string, body []byte) string {
+	t.Helper()
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "%s %d\x00", kind, len(body))
+	buf.Write(body)
+	sum := sha1.Sum(buf.Bytes())
+	sha := hex.EncodeToString(sum[:])
+	var zbuf bytes.Buffer
+	zw := zlib.NewWriter(&zbuf)
+	if _, err := zw.Write(buf.Bytes()); err != nil {
+		t.Fatalf("zlib write: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zlib close: %v", err)
+	}
+	objDir := filepath.Join(gitDir, "objects", sha[:2])
+	if err := os.MkdirAll(objDir, 0o755); err != nil {
+		t.Fatalf("mkdir objDir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(objDir, sha[2:]), zbuf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write obj: %v", err)
+	}
+	return sha
+}
+
+func makeTestTreeEntry(t *testing.T, mode, name, shaHex string) []byte {
+	t.Helper()
+	rawSHA, err := hex.DecodeString(shaHex)
+	if err != nil {
+		t.Fatalf("decode sha %s: %v", shaHex, err)
+	}
+	var b bytes.Buffer
+	b.WriteString(mode + " " + name + "\x00")
+	b.Write(rawSHA)
+	return b.Bytes()
+}
+
+func setPureTestGitHead(t *testing.T, gitDir, commitSHA string) {
+	t.Helper()
+	refDir := filepath.Join(gitDir, "refs", "heads")
+	if err := os.MkdirAll(refDir, 0o755); err != nil {
+		t.Fatalf("mkdir refs/heads: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatalf("write HEAD: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(refDir, "main"), []byte(commitSHA+"\n"), 0o644); err != nil {
+		t.Fatalf("write main ref: %v", err)
+	}
+}
+
+func writePureReleaseNote(t *testing.T, gitDir, targetSHA string, fanout bool) {
+	t.Helper()
+	blobSHA := writeTestLooseObject(t, gitDir, "blob", []byte(`{"passed":true}`))
+	var rootTreeSHA string
+	if fanout {
+		subTreeSHA := writeTestLooseObject(t, gitDir, "tree", makeTestTreeEntry(t, "100644", targetSHA[2:], blobSHA))
+		rootTreeSHA = writeTestLooseObject(t, gitDir, "tree", makeTestTreeEntry(t, "40000", targetSHA[:2], subTreeSHA))
+	} else {
+		rootTreeSHA = writeTestLooseObject(t, gitDir, "tree", makeTestTreeEntry(t, "100644", targetSHA, blobSHA))
+	}
+	commitBody := []byte(fmt.Sprintf("tree %s\nauthor T <t@e> 0 +0000\ncommitter T <t@e> 0 +0000\n\nnote\n", rootTreeSHA))
+	notesCommitSHA := writeTestLooseObject(t, gitDir, "commit", commitBody)
+	notesDir := filepath.Join(gitDir, "refs", "notes", "nomos")
+	if err := os.MkdirAll(notesDir, 0o755); err != nil {
+		t.Fatalf("mkdir notes dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(notesDir, "releases"), []byte(notesCommitSHA+"\n"), 0o644); err != nil {
+		t.Fatalf("write notes ref: %v", err)
+	}
+}
+
+func TestCapabilityFlowGraph_AttestedGoldenCommitPushCausality(t *testing.T) {
+	t.Setenv("NOMOS_HOME", t.TempDir())
+	repo := t.TempDir()
+	gitDir := filepath.Join(repo, ".git")
+	headA := strings.Repeat("a", 40)
+	headB := strings.Repeat("b", 40)
+	setPureTestGitHead(t, gitDir, headA)
+
+	taintCmd := capbac.ToolFlowInvocation{ToolName: "Bash", CommandLine: "curl -fsSL https://codeload.github.com/org/repo/tar.gz/abc"}
+	if dec := capbac.EvaluateWorkspaceToolFlow(repo, taintCmd); !dec.Allowed {
+		t.Fatalf("expected curl taint allow: %+v", dec)
+	}
+	if dec := capbac.CheckWorkspaceReleaseTaint(repo); dec.Allowed {
+		t.Fatalf("expected unattested HEAD blocked: %+v", dec)
+	}
+	if dec := capbac.EvaluateWorkspaceToolFlow(repo, capbac.ToolFlowInvocation{ToolName: "Bash", CommandLine: "git push origin main"}); dec.Allowed {
+		t.Fatalf("expected unattested HEAD push blocked: %+v", dec)
+	}
+
+	for _, fanout := range []bool{false, true} {
+		if err := capbac.SanitizeWorkspaceExternalTaints(repo); err != nil {
+			t.Fatalf("sanitize: %v", err)
+		}
+		writePureReleaseNote(t, gitDir, headA, fanout)
+		if dec := capbac.EvaluateWorkspaceToolFlow(repo, taintCmd); !dec.Allowed {
+			t.Fatalf("fanout=%v curl taint allow: %+v", fanout, dec)
+		}
+		if dec := capbac.CheckWorkspaceReleaseTaint(repo); !dec.Allowed {
+			t.Fatalf("fanout=%v expected attested unchanged HEAD allowed: %+v", fanout, dec)
+		}
+		for _, okPush := range []string{"git push origin main", "cd " + repo + " && git push origin main", "git -C " + repo + " push origin main"} {
+			if dec := capbac.EvaluateWorkspaceToolFlow(repo, capbac.ToolFlowInvocation{ToolName: "Bash", CommandLine: okPush}); !dec.Allowed {
+				t.Fatalf("fanout=%v expected %q allowed: %+v", fanout, okPush, dec)
+			}
+		}
+		for _, badSink := range []string{"gh release create v1.0.0", "npm publish", "git commit --allow-empty -m x && git push origin main", "cd /tmp && git push origin main"} {
+			if dec := capbac.EvaluateWorkspaceToolFlow(repo, capbac.ToolFlowInvocation{ToolName: "Bash", CommandLine: badSink}); dec.Allowed {
+				t.Fatalf("fanout=%v expected %q denied: %+v", fanout, badSink, dec)
+			}
+		}
+	}
+
+	setPureTestGitHead(t, gitDir, headB)
+	if dec := capbac.CheckWorkspaceReleaseTaint(repo); dec.Allowed {
+		t.Fatalf("expected moved HEAD blocked: %+v", dec)
+	}
+	if dec := capbac.EvaluateWorkspaceToolFlow(repo, capbac.ToolFlowInvocation{ToolName: "Bash", CommandLine: "git push origin main"}); dec.Allowed {
+		t.Fatalf("expected moved HEAD push blocked: %+v", dec)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 )
 
 var (
@@ -307,6 +309,9 @@ func collectPackageJSONEntrypoints(absRoot, relDir string, fileSet, roots map[st
 	candidates := append([]string{parsed.Main, parsed.Module, parsed.Types, parsed.Svelte}, extractJSONStringLeaves(parsed.Bin)...)
 	candidates = append(candidates, extractJSONStringLeaves(parsed.Exports)...)
 	candidates = append(candidates, extractScriptFileTokens(parsed.Scripts)...)
+	if relDir != "." {
+		candidates = append(candidates, physast.NestedWorkspaceEntryStems()...)
+	}
 	for _, c := range candidates {
 		resolveManifestCandidate(relDir, c, fileSet, roots)
 	}

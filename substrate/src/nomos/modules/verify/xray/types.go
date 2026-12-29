@@ -233,6 +233,8 @@ type XrayReport struct {
 	WrapperBurstFiles       []string                           `json:"wrapper_burst_files,omitempty"`
 	Hotspots                []XrayHotspot                      `json:"hotspots,omitempty"`
 	AgentIngressIssues      []agentingress.AgentIngressFinding `json:"agent_ingress_issues,omitempty"`
+	AgentConfigFiles        []string                           `json:"agent_config_files,omitempty"`
+	SkillCatalogFiles       int                                `json:"skill_catalog_files,omitempty"`
 	BaselineEnvelope        XrayBaselineEnvelope               `json:"baseline_envelope"`
 	RampSteps               []string                           `json:"ramp_steps,omitempty"`
 	NextCommand             string                             `json:"next_command"`

@@ -7,12 +7,12 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace/mddoc"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
 )
 
 var (
-	mdLinkTargetRe   = regexp.MustCompile(`\[[^\]\n]+\]\(([^)\s]+)\)`)
-	inlineBacktickRe = regexp.MustCompile("`([^`\\n]{2,120})`")
 	mdcGlobPrefixRe  = regexp.MustCompile(`^\s*globs:\s*(.+)$`)
 	codeSymbolDeclRe = regexp.MustCompile(`\b(?:func|type|const|var|class|interface|enum|def|fn|struct|trait)\s+([A-Za-z_][A-Za-z0-9_]*)`)
 	knownPathExts    = map[string]bool{
@@ -25,40 +25,27 @@ var (
 )
 
 func scanSingleInstructionFile(relFile, body string, ctx *repoDriftContext) []InstructionDriftFinding {
+	doc := mddoc.ParseSanitized(body)
 	var out []InstructionDriftFinding
-	inFence, fenceShell := false, false
 	baseDir := filepath.ToSlash(filepath.Dir(relFile))
 	isMDC := strings.HasSuffix(strings.ToLower(relFile), ".mdc")
-	for idx, line := range strings.Split(body, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") {
-			if !inFence {
-				fenceShell = isShellFenceLang(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(trimmed, "```"))))
-			}
-			inFence = !inFence
-			continue
-		}
-		lineNo := idx + 1
+	for _, ln := range doc.Lines {
 		if isMDC {
-			out = append(out, checkMDCGlobLine(relFile, lineNo, line, ctx)...)
+			out = append(out, checkMDCGlobLine(relFile, ln.Line, ln.Raw, ctx)...)
 		}
-		if inFence {
-			if fenceShell && !isNegatedScriptWarningLine(line) {
-				out = append(out, checkCodeSpanScriptCommands(relFile, lineNo, trimmed, ctx)...)
+		if ln.Kind == mddoc.BlockFencedCode {
+			if mddoc.IsShellFenceLang(ln.FenceLang) && !isNegatedScriptWarningLine(ln.Raw) {
+				out = append(out, checkCodeSpanScriptCommands(relFile, ln.Line, ln.Trimmed, ctx)...)
 			}
 			continue
 		}
-		out = append(out, checkMarkdownLinksOnLine(relFile, baseDir, lineNo, line, ctx)...)
-		out = append(out, checkBacktickRefsOnLine(relFile, baseDir, lineNo, line, ctx)...)
+		if ln.Kind == mddoc.BlockFrontmatter || ln.Kind == mddoc.BlockTableDivider {
+			continue
+		}
+		out = append(out, checkMarkdownLinksOnLine(relFile, baseDir, ln, ctx)...)
+		out = append(out, checkBacktickRefsOnLine(relFile, baseDir, ln, ctx)...)
 	}
 	return out
-}
-
-func isShellFenceLang(lang string) bool {
-	if fields := strings.Fields(lang); len(fields) > 0 {
-		lang = fields[0]
-	}
-	return lang == "" || lang == "sh" || lang == "bash" || lang == "zsh" || lang == "shell" || lang == "console"
 }
 
 func resolveConfinedRepoPath(rootDir, relSlash string) (string, error) {
@@ -116,11 +103,16 @@ func extractStaticGlobDirPrefix(glob string) string {
 	return ""
 }
 
-func checkMarkdownLinksOnLine(relFile, baseDir string, lineNo int, line string, ctx *repoDriftContext) []InstructionDriftFinding {
+func checkMarkdownLinksOnLine(
+	relFile string,
+	baseDir string,
+	ln mddoc.LineNode,
+	ctx *repoDriftContext,
+) []InstructionDriftFinding {
 	var out []InstructionDriftFinding
-	for _, m := range mdLinkTargetRe.FindAllStringSubmatch(line, -1) {
-		rawTarget := strings.TrimSpace(m[1])
-		if isExternalOrPlaceholderRef(rawTarget) {
+	for _, lk := range ln.Links {
+		rawTarget := strings.TrimSpace(lk.Target)
+		if strings.TrimSpace(lk.Label) == "..." || isExternalOrPlaceholderRef(rawTarget) {
 			continue
 		}
 		pathPart, symPart := splitFileAndFragment(rawTarget)
@@ -128,7 +120,7 @@ func checkMarkdownLinksOnLine(relFile, baseDir string, lineNo int, line string, 
 			continue
 		}
 		resolved := resolveDocRelativePath(baseDir, pathPart)
-		if f := verifyDocOrRootLink(relFile, baseDir, lineNo, pathPart, resolved, symPart, ctx); f != nil {
+		if f := verifyDocOrRootLink(relFile, baseDir, ln.Line, pathPart, resolved, symPart, ctx); f != nil {
 			out = append(out, *f)
 		}
 	}
@@ -164,38 +156,47 @@ func verifyDocOrRootLink(
 func checkBacktickRefsOnLine(
 	relFile string,
 	baseDir string,
-	lineNo int,
-	line string,
+	ln mddoc.LineNode,
 	ctx *repoDriftContext,
 ) []InstructionDriftFinding {
 	var out []InstructionDriftFinding
-	negated := isNegatedScriptWarningLine(line)
-	for _, m := range inlineBacktickRe.FindAllStringSubmatch(line, -1) {
-		tok := strings.TrimSpace(m[1])
-		if !negated {
-			out = append(out, checkCodeSpanScriptCommands(relFile, lineNo, tok, ctx)...)
-		}
-		if isExternalOrPlaceholderRef(tok) || strings.ContainsAny(tok, " \t$*<>|{}()") {
-			continue
-		}
-		pathPart, symPart := splitFileAndFragment(tok)
-		clean := strings.TrimPrefix(pathPart, "./")
-		if !isAnchoredRepoFilePath(clean, ctx.topLevelDirs) {
-			continue
-		}
-		if ctx.subpkgPaths[clean] {
-			continue
-		}
-		f := verifyTargetPathAndSymbol(relFile, lineNo, clean, symPart, "referenced path absent from repository", ctx)
-		if f != nil && f.Kind == "dead_path" && baseDir != "." && baseDir != "" {
-			docRel := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, clean)))
-			if verifyTargetPathAndSymbol(relFile, lineNo, docRel, symPart, "referenced path absent from repository", ctx) == nil {
-				continue
-			}
-		}
-		if f != nil {
-			out = append(out, *f)
-		}
+	negated := isNegatedScriptWarningLine(ln.Raw)
+	skipPaths := physast.IsInstalledPackageDocLine(ln.Raw) || mddoc.IsTargetAuthoringDirective(ln)
+	for _, sp := range ln.CodeSpans {
+		out = append(out, evalBacktickSpan(relFile, baseDir, ln.Line, sp.Text, negated, skipPaths, ctx)...)
+	}
+	return out
+}
+
+func evalBacktickSpan(
+	relFile string,
+	baseDir string,
+	lineNo int,
+	rawText string,
+	negated bool,
+	skipPaths bool,
+	ctx *repoDriftContext,
+) []InstructionDriftFinding {
+	tok := strings.TrimSpace(rawText)
+	if len(tok) < 2 || len(tok) > 120 {
+		return nil
+	}
+	var out []InstructionDriftFinding
+	if !negated {
+		out = append(out, checkCodeSpanScriptCommands(relFile, lineNo, tok, ctx)...)
+	}
+	if skipPaths || isExternalOrPlaceholderRef(tok) || strings.ContainsAny(tok, " \t$*<>|{}()") {
+		return out
+	}
+	pathPart, symPart := splitFileAndFragment(tok)
+	clean := strings.TrimPrefix(pathPart, "./")
+	if !isAnchoredRepoFilePath(clean, ctx.topLevelDirs) || ctx.subpkgPaths[clean] {
+		return out
+	}
+	f := verifyTargetPathAndSymbol(relFile, lineNo, clean, symPart, "referenced path absent from repository", ctx)
+	if f != nil && !(f.Kind == "dead_path" && baseDir != "." && baseDir != "" &&
+		verifyTargetPathAndSymbol(relFile, lineNo, resolveDocRelativePath(baseDir, clean), symPart, "referenced path absent from repository", ctx) == nil) {
+		out = append(out, *f)
 	}
 	return out
 }
@@ -319,12 +320,14 @@ func checkArgvPkgOrMake(
 		return nil
 	}
 	if toks[0] == "npm" || toks[0] == "pnpm" || toks[0] == "yarn" || toks[0] == "bun" {
-		if s := extractPkgRunScriptArg(toks[1:]); isMissingScriptOrTarget(s, ctx.npmScripts[s], ctx.hasPkgJSON, builtInNpmCmds) {
+		s := extractPkgRunScriptArg(toks[1:])
+		exists := ctx.npmScripts[s] || (toks[0] != "npm" && ctx.pkgBins[s])
+		if isMissingScriptOrTarget(s, exists, ctx.hasPkgJSON, builtInNpmCmds) {
 			return &InstructionDriftFinding{
 				File:   relFile,
 				Line:   lineNo,
 				Kind:   "dead_script",
-				Target: "npm run " + s,
+				Target: toks[0] + " run " + s,
 				Detail: "script missing from package.json",
 			}
 		}
@@ -361,7 +364,7 @@ func isExternalOrPlaceholderRef(raw string) bool {
 		}
 	}
 	return strings.Contains(low, "path/to/") || strings.Contains(low, "your-") || strings.Contains(low, "example") ||
-		strings.ContainsAny(low, "<>") || strings.Contains(low, "...")
+		strings.HasPrefix(strings.TrimPrefix(low, "/"), "abs/path") || strings.ContainsAny(low, "<>") || strings.Contains(low, "...")
 }
 
 func isIgnoredTransientRef(relSlash string) bool {

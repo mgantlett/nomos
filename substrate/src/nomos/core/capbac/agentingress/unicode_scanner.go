@@ -67,12 +67,14 @@ func scanStealthRunes(ctx stealthScanCtx) []AgentIngressFinding {
 				digest = ComputeSHA256Hex(ctx.data)
 			}
 			findings = append(findings, AgentIngressFinding{
-				RuleID:  RuleStealthUnicode,
-				File:    ctx.norm,
-				Line:    line,
-				Summary: detail,
-				Remedy:  "strip invisible Unicode tags, BiDi overrides, zero-width characters, or variation selectors from the file",
-				SHA256:  digest,
+				RuleID:      RuleStealthUnicode,
+				File:        ctx.norm,
+				Line:        line,
+				Summary:     detail,
+				Remedy:      "strip invisible Unicode tags, BiDi overrides, zero-width characters, or variation selectors from the file",
+				SHA256:      digest,
+				Disposition: DispositionHostile,
+				Confidence:  ConfidenceVerified,
 			})
 		}
 		prev = r

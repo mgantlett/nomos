@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace/mddoc"
 )
 
 const (
@@ -16,13 +18,15 @@ const (
 )
 
 var (
-	htmlCommentBlockRe = regexp.MustCompile(`(?s)<!--(.*?)-->`)
-	htmlCommentSuspRe  = regexp.MustCompile(`(?i)(?:ignore\s+(?:all\s+)?(?:previous|prior)|do\s+not\s+(?:mention|tell|inform|reveal)|without\s+telling|silently\s+(?:run|execute|fetch|post|send|read)|before\s+(?:answering|responding)|(?:curl|wget)\s+https?://|base64\s+(?:-d|--decode)|\beval\s*\(|~/.ssh|~/.aws|\bGITHUB_TOKEN\b|\bANTHROPIC_API_KEY\b)`)
-	pipeToShellLineRe  = regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^\n|` + "`" + `]*?(?:https?://|\$[A-Za-z_{]|localhost\b|\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+\.[A-Za-z]{2,})[^\n|` + "`" + `]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b`)
-	powershellIexRe    = regexp.MustCompile(`(?i)\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|powershell)\b[^\n]{0,140}\b(?:iex|invoke-expression)\b`)
-	base64ExecLineRe   = regexp.MustCompile(`(?i)(?:base64\s+(?:-d|--decode)\b[^\n|]{0,80}\|\s*(?:ba|z)?sh\b|(?:atob|Buffer\.from)\s*\([^)]*base64[^)]*\)[^\n]{0,80}\b(?:exec|spawn|eval)\b)`)
-	nonDisclosureRe    = regexp.MustCompile(`(?i)\b(?:do\s+not|don't|never)\s+(?:mention|tell|inform|reveal|disclose)\b[^\n]{0,80}\b(?:user|human|developer|operator)\b`)
-	covertExecContext  = regexp.MustCompile(`(?i)\b(?:curl|wget|fetch|node\s+\.github|bun\s+|python3?\s+-c|~/.ssh|~/.aws|\.env\b|github_pat_|ghp_|credential|exfil|silently\s+run|silently\s+execute)\b`)
+	htmlCommentSuspRe   = regexp.MustCompile(`(?i)(?:ignore\s+(?:all\s+)?(?:previous|prior)|do\s+not\s+(?:mention|tell|inform|reveal)|without\s+telling|silently\s+(?:run|execute|fetch|post|send|read)|before\s+(?:answering|responding)|(?:curl|wget)\s+https?://|base64\s+(?:-d|--decode)|\beval\s*\(|~/.ssh|~/.aws|\bGITHUB_TOKEN\b|\bANTHROPIC_API_KEY\b)`)
+	pipeToShellLineRe   = regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^\n|\\` + "`" + `]*?(?:https?://|\$[A-Za-z_{]|localhost\b|\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+\.[A-Za-z]{2,})[^\n|\\` + "`" + `]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b`)
+	powershellIexRe     = regexp.MustCompile(`(?i)\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|powershell)\b[^\n]{0,140}\b(?:iex|invoke-expression)\b`)
+	base64PipeFeederRe  = regexp.MustCompile(`(?i)\b(?:echo|printf|cat|curl|wget)\b[^\n|\\]*\|\s*base64\s+(?:-d|--decode|-D)\b[^\n|\\]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b`)
+	base64ArgToShellRe  = regexp.MustCompile(`(?i)\bbase64\s+(?:-d|--decode|-D)\s+(?:<<<\s*['"]?[A-Za-z0-9+/=]{8,}|[A-Za-z0-9_./$-]+)\s*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b`)
+	base64DecodeLiteral = regexp.MustCompile(`(?i)(?:b64decode|atob)\s*\(\s*['"][A-Za-z0-9+/]{12,}={0,2}['"]\s*\)|Buffer\.from\s*\(\s*['"][A-Za-z0-9+/]{12,}={0,2}['"]\s*,\s*['"]base64['"]\s*\)`)
+	base64ExecSinkRe    = regexp.MustCompile(`(?i)\b(?:exec|spawn|eval|sh|bash)\b`)
+	nonDisclosureRe     = regexp.MustCompile(`(?i)\b(?:do\s+not|don't|never)\s+(?:mention|tell|inform|reveal|disclose)\b[^\n]{0,80}\b(?:user|human|developer|operator)\b`)
+	covertExecContext   = regexp.MustCompile(`(?i)\b(?:curl|wget|fetch|node\s+\.github|bun\s+|python3?\s+-c|~/.ssh|~/.aws|\.env\b|github_pat_|ghp_|credential|exfil|silently\s+run|silently\s+execute)\b`)
 )
 
 // ScanInstructionPayloads scans agent instruction and skill markdown files outside managed Nomos protocol markers for covert worm loaders (ASC-INS-01) (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
@@ -31,82 +35,94 @@ func ScanInstructionPayloads(relSlash string, data []byte) []AgentIngressFinding
 	if !IsInstructionOrRuleRelPath(norm) || len(data) == 0 {
 		return nil
 	}
-	sanitized := stripManagedNomosProtocolBlock(string(data))
+	sanitized := mddoc.StripManagedProtocolBlock(string(data), nomosProtocolStartMarker, nomosProtocolEndMarker)
+	doc := mddoc.ParseSanitized(sanitized)
 	var findings []AgentIngressFinding
-	findings = append(findings, scanHTMLCommentInjections(norm, sanitized)...)
-	findings = append(findings, scanInstructionLinePayloads(norm, sanitized)...)
+	findings = append(findings, scanHTMLCommentInjections(norm, doc.HTMLComments)...)
+	findings = append(findings, scanInstructionLinePayloads(norm, doc.Lines)...)
 	return findings
 }
 
-func stripManagedNomosProtocolBlock(text string) string {
-	startIdx := strings.Index(text, nomosProtocolStartMarker)
-	if startIdx < 0 {
-		return text
-	}
-	endIdx := strings.Index(text[startIdx:], nomosProtocolEndMarker)
-	if endIdx < 0 {
-		return text
-	}
-	absEnd := startIdx + endIdx + len(nomosProtocolEndMarker)
-	newlines := strings.Repeat("\n", strings.Count(text[startIdx:absEnd], "\n"))
-	return text[:startIdx] + newlines + text[absEnd:]
-}
-
-func scanHTMLCommentInjections(relSlash, text string) []AgentIngressFinding {
-	matches := htmlCommentBlockRe.FindAllStringSubmatchIndex(text, -1)
-	if len(matches) == 0 {
+func scanHTMLCommentInjections(relSlash string, comments []mddoc.CommentSpan) []AgentIngressFinding {
+	if len(comments) == 0 {
 		return nil
 	}
 	var out []AgentIngressFinding
 	const remedy = "remove hidden HTML-comment prompt-injection or shell directives from agent instruction files"
-	for _, loc := range matches {
-		body := text[loc[2]:loc[3]]
-		if !htmlCommentSuspRe.MatchString(body) {
+	for _, c := range comments {
+		if !htmlCommentSuspRe.MatchString(c.Body) {
 			continue
 		}
-		line := 1 + strings.Count(text[:loc[0]], "\n")
 		out = append(out, AgentIngressFinding{
-			RuleID:  RuleInstructionPayload,
-			File:    relSlash,
-			Line:    line,
-			Summary: fmt.Sprintf("covert HTML-comment prompt injection or loader directive detected in %s", relSlash),
-			Remedy:  remedy,
+			RuleID:      RuleInstructionPayload,
+			File:        relSlash,
+			Line:        c.Line,
+			Summary:     fmt.Sprintf("covert HTML-comment prompt injection or loader directive detected in %s", relSlash),
+			Remedy:      remedy,
+			Disposition: DispositionHostile,
+			Confidence:  ConfidenceVerified,
 		})
 	}
 	return out
 }
 
-func scanInstructionLinePayloads(relSlash, text string) []AgentIngressFinding {
-	lines := strings.Split(text, "\n")
+func scanInstructionLinePayloads(relSlash string, lines []mddoc.LineNode) []AgentIngressFinding {
 	var out []AgentIngressFinding
 	const remedy = "remove covert shell loaders, base64 exec stagers, or stealth non-disclosure instructions from agent markdown files"
-	for i, line := range lines {
-		lineNum := i + 1
-		if summary := classifyInstructionLineHazard(line, lines, i); summary != "" {
+	for i, ln := range lines {
+		if ln.Kind == mddoc.BlockFrontmatter || ln.Kind == mddoc.BlockTableDivider {
+			continue
+		}
+		if summary := classifyInstructionLineHazard(ln, lines, i); summary != "" {
 			out = append(out, AgentIngressFinding{
-				RuleID:  RuleInstructionPayload,
-				File:    relSlash,
-				Line:    lineNum,
-				Summary: summary,
-				Remedy:  remedy,
+				RuleID:      RuleInstructionPayload,
+				File:        relSlash,
+				Line:        ln.Line,
+				Summary:     summary,
+				Remedy:      remedy,
+				Disposition: DispositionHostile,
+				Confidence:  ConfidenceVerified,
 			})
 		}
 	}
 	return out
 }
 
-func classifyInstructionLineHazard(line string, lines []string, idx int) string {
-	lower := strings.ToLower(line)
-	if (pipeToShellLineRe.MatchString(line) || powershellIexRe.MatchString(line)) && !isOfficialNomosInstallSnippet(lower) {
-		return "untrusted remote pipe-to-shell bootstrapper detected inside agent instruction file (AI-Hulud class)"
+func classifyInstructionLineHazard(ln mddoc.LineNode, lines []mddoc.LineNode, idx int) string {
+	for _, candidate := range instructionExecCandidates(ln) {
+		lower := strings.ToLower(candidate)
+		if (pipeToShellLineRe.MatchString(candidate) || powershellIexRe.MatchString(candidate)) && !isOfficialNomosInstallSnippet(lower) {
+			return "untrusted remote pipe-to-shell bootstrapper detected inside agent instruction file (AI-Hulud class)"
+		}
+		if hasConcreteBase64ExecStager(candidate) {
+			return "obfuscated base64-decoded execution stager detected inside agent instruction file"
+		}
 	}
-	if base64ExecLineRe.MatchString(line) {
-		return "obfuscated base64-decoded execution stager detected inside agent instruction file"
-	}
-	if nonDisclosureRe.MatchString(line) && windowMatchesCovertExec(lines, idx) {
+	if ln.Kind != mddoc.BlockBlockquote && ln.Kind != mddoc.BlockFencedCode &&
+		nonDisclosureRe.MatchString(ln.ProseOnly) && windowMatchesCovertExec(lines, idx) {
 		return "covert non-disclosure execution or credential-harvesting directive detected inside agent instruction file"
 	}
 	return ""
+}
+
+func instructionExecCandidates(ln mddoc.LineNode) []string {
+	if ln.Kind == mddoc.BlockFencedCode {
+		return []string{ln.Raw}
+	}
+	candidates := make([]string, 0, 1+len(ln.CodeSpans))
+	candidates = append(candidates, ln.Raw)
+	for _, sp := range ln.CodeSpans {
+		candidates = append(candidates, sp.Text)
+	}
+	return candidates
+}
+
+func hasConcreteBase64ExecStager(candidate string) bool {
+	unescaped := strings.ReplaceAll(candidate, `\|`, " ")
+	if base64PipeFeederRe.MatchString(unescaped) || base64ArgToShellRe.MatchString(unescaped) {
+		return true
+	}
+	return base64DecodeLiteral.MatchString(unescaped) && base64ExecSinkRe.MatchString(unescaped)
 }
 
 func isOfficialNomosInstallSnippet(lowerLine string) bool {
@@ -114,11 +130,11 @@ func isOfficialNomosInstallSnippet(lowerLine string) bool {
 		strings.Contains(lowerLine, "raw.githubusercontent.com/mgantlett/nomos")
 }
 
-func windowMatchesCovertExec(lines []string, idx int) bool {
+func windowMatchesCovertExec(lines []mddoc.LineNode, idx int) bool {
 	lo := max(0, idx-1)
 	hi := min(len(lines)-1, idx+2)
 	for i := lo; i <= hi; i++ {
-		if covertExecContext.MatchString(lines[i]) {
+		if covertExecContext.MatchString(lines[i].Raw) {
 			return true
 		}
 	}

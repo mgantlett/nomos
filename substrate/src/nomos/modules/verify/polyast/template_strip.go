@@ -111,10 +111,6 @@ func isStringOrBufferLinearLine(trimmed string, stringVars map[string]bool) bool
 	return true
 }
 
-func isBareHTTPFetchLine(lang, line string) bool {
-	return lang != "rust" && bareFetchLoopRe.MatchString(line)
-}
-
 func isFuncLoopCall(lang, line string) bool {
 	return funcLoopCallRe.MatchString(line) && (lang != "rust" || rustIterChainRe.MatchString(line))
 }
@@ -130,10 +126,10 @@ func isSingleStringOrBufferCall(recv, method, firstArg string, chained bool, str
 	if firstArg == "" {
 		return method == "contains" || method == "includes" || method == "indexOf" || method == "Contains"
 	}
-	if strings.IndexByte("\"'`", firstArg[0]) >= 0 || stringVars[recv] {
-		return true
-	}
-	if (recv == ")" && chained) || (method == "Contains" && stringVars[firstArg]) {
+	if strings.IndexByte("\"'`", firstArg[0]) >= 0 ||
+		stringVars[recv] ||
+		(recv == ")" && chained) ||
+		(method == "Contains" && stringVars[firstArg]) {
 		return true
 	}
 	return method == "indexOf" && firstArg == "0" && isBufferLikeName(recv)

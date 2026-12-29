@@ -129,3 +129,18 @@ func TestScanRepoInstructionDrift_Layer2CodeSpansArgvAndSubpkgDocs(t *testing.T)
 		t.Fatalf("expected 1 dead path + 1 dead script, got %+v", deadSum)
 	}
 }
+
+func TestScanRepoInstructionDrift_BunPkgBinsAbsPlaceholderAndInstalledSDK(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, root, "package.json", `{"name":"mono","scripts":{"dev":"node dev.js"}}`)
+	writeTestFile(t, root, "apps/mobile/package.json", `{"name":"mobile","dependencies":{"nitro-ui-cli":"0.6.1"}}`)
+	writeTestFile(t, root, "apps/mobile/.agents/skills/nitro/SKILL.md", strings.Join([]string{
+		"Run `bun run nitro-ui upgrade --json` from the app root.",
+		"Read `skills/nitro/SKILL.md` alongside that `package.json` in the installed SDK.",
+		"Embed output as `![...](/abs/path.mp4)`.",
+	}, "\n"))
+	sum := ScanRepoInstructionDrift(root)
+	if sum == nil || sum.TotalDrifted != 0 {
+		t.Fatalf("expected 0 drift for bun dep-bin, installed SDK prose, and ellipsis abs placeholder, got %+v", sum)
+	}
+}

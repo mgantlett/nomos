@@ -90,3 +90,31 @@ func TestTopologyManifests_SvelteKitHooksAndViteMultiConfigRoots(t *testing.T) {
 			rep.UnreachedFiles, rep.Topology.Dust)
 	}
 }
+
+func TestTopologyManifests_NestedWorkspaceEntryAndGradleKts(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "monorepo")
+	write := func(rel, body string) {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package.json", `{"name":"root","private":true}`)
+	write("apps/mobile-nitro/package.json", `{"name":"mobile-nitro"}`)
+	write("apps/mobile-nitro/src/index.tsx", "import { Screen } from './Screen';\nexport const App = Screen;\n")
+	write("apps/mobile-nitro/src/Screen.tsx", "export function Screen() { return 1; }\n")
+	write("apps/mobile-nitro/android/build.gradle.kts", "plugins {}\n")
+	write("apps/mobile-nitro/android/src/main/Bridge.kt", "class Bridge {\n  fun ping(): Int {\n    return 1\n  }\n}\n")
+
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	if rep.UnreachedFiles != 0 {
+		t.Fatalf("expected 0 unreached files for nested workspace app and gradle.kts sibling Kotlin class, got %d dust=%+v",
+			rep.UnreachedFiles, rep.Topology.Dust)
+	}
+}

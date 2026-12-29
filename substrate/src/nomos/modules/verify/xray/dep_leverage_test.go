@@ -56,6 +56,22 @@ func TestScanDependencyLeverage_JSDynamicImportsAndResolve(t *testing.T) {
 	}
 }
 
+func TestScanDependencyLeverage_MonorepoWorkspaceFallback(t *testing.T) {
+	root := t.TempDir()
+	mustWriteDepFile(t, filepath.Join(root, "package.json"), `{"name":"root","private":true}`)
+	mustWriteDepFile(t, filepath.Join(root, "apps/web/package.json"), `{"name":"web","dependencies":{"@t3tools/shared":"workspace:*","react":"19.0.0","unused-ext":"1.0.0"}}`)
+	mustWriteDepFile(t, filepath.Join(root, "apps/web/src/app.ts"), "import React from 'react';\nexport const x = React;\n")
+
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	lev := rep.DependencyLeverage
+	if lev == nil || lev.TotalDirectDeps != 2 || lev.ZeroImportDeps != 1 || lev.SingleSiteDeps != 1 {
+		t.Fatalf("expected 2 external deps (workspace:* excluded), 1 unused and 1 single-site, got %+v", lev)
+	}
+}
+
 func mustWriteDepFile(t *testing.T, fullPath, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {

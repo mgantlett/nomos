@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 )
 
 const (
@@ -38,7 +39,6 @@ var (
 	jsRejectUnauthRe     = regexp.MustCompile(`\brejectUnauthorized\s*:\s*false\b`)
 	jsNodeTLSEnvRe       = regexp.MustCompile(`\bNODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]0['"]`)
 	jsExecSyncDynRe      = regexp.MustCompile(`\bexecSync\s*\(\s*(?:` + "`" + `[^` + "`" + `]*\$\{|[^,\n)]*\+\s*[A-Za-z_])`)
-	jsExecDynRe          = regexp.MustCompile(`\bexec\s*\(\s*(?:` + "`" + `[^` + "`" + `]*\$\{|[^,\n)]*\+\s*[A-Za-z_])`)
 	jsHostCredReadRe     = regexp.MustCompile(`\breadFile(?:Sync)?\s*\([^\n)]*['"` + "`" + `][^'"` + "`" + `\n]*(?:\.ssh/id_|\.aws/credentials|\.kube/config|\.netrc|/etc/shadow)`)
 	rustDisabledTLSRe    = regexp.MustCompile(`\.danger_accept_invalid_certs\s*\(\s*true\s*\)`)
 	phpDisabledTLSRe     = regexp.MustCompile(`(?i)\bCURLOPT_SSL_VERIFYPEER\s*,\s*(?:false|0)\b|['"]verify_peer['"]\s*=>\s*false\b`)
@@ -271,7 +271,7 @@ func detectJSBackdoorSinks(src string) []string {
 	cleaned := stripBlockAndLineComments(src, blockCommentRe, "//")
 	return collectFlaggedSinkMsgs(
 		jsNodeTLSEnvRe.MatchString(cleaned) || jsRejectUnauthRe.MatchString(cleaned), cwe295JSMsg,
-		jsExecSyncDynRe.MatchString(cleaned) || (strings.Contains(cleaned, "child_process") && jsExecDynRe.MatchString(cleaned)), cwe78JSMsg,
+		jsExecSyncDynRe.MatchString(cleaned) || physast.HasJSDynamicChildProcessExec(cleaned), cwe78JSMsg,
 		jsHostCredReadRe.MatchString(cleaned), cwe522Msg,
 	)
 }

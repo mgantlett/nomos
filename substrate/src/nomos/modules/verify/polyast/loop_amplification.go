@@ -74,10 +74,9 @@ func ScanCorpusLoopAmplifications(sources map[string][]byte) []LoopAmplification
 	if len(sources) == 0 {
 		return nil
 	}
-	perFile := mapSortedSourcesParallel(sources, extractFileLoopInfos)
 	var allFuncs []*funcLoopInfo
 	byName := make(map[string][]*funcLoopInfo)
-	for _, infos := range perFile {
+	for _, infos := range mapSortedSourcesParallel(sources, extractFileLoopInfos) {
 		for _, info := range infos {
 			allFuncs = append(allFuncs, info)
 			key := strings.ToLower(info.name)
@@ -94,30 +93,30 @@ func ScanCorpusLoopAmplifications(sources map[string][]byte) []LoopAmplification
 
 // FormatLoopAmplificationFinding formats a single LoopAmplificationFinding for gate diagnostics.
 func FormatLoopAmplificationFinding(f LoopAmplificationFinding) string {
+	chain := ""
 	if f.Chain != "" {
-		return fmt.Sprintf("%s:%d: %s in %s (%s: %s)", f.File, f.Line, f.Kind, f.Function, f.Chain, f.Detail)
+		chain = f.Chain + ": "
 	}
-	return fmt.Sprintf("%s:%d: %s in %s (%s)", f.File, f.Line, f.Kind, f.Function, f.Detail)
+	return fmt.Sprintf("%s:%d: %s in %s (%s%s)", f.File, f.Line, f.Kind, f.Function, chain, f.Detail)
 }
 
 func collectLoopFindings(allFuncs []*funcLoopInfo, byName map[string][]*funcLoopInfo) []LoopAmplificationFinding {
 	var findings []LoopAmplificationFinding
 	seen := make(map[string]bool)
+	record := func(hit LoopAmplificationFinding, base string) {
+		if k := fmt.Sprintf("%s:%d:%s", hit.File, hit.Line, base); !seen[k] {
+			seen[k], findings = true, append(findings, hit)
+		}
+	}
 	for _, fn := range allFuncs {
 		for _, hit := range fn.directHits {
-			k := fmt.Sprintf("%s:%d:%s", hit.File, hit.Line, hit.Kind)
-			if !seen[k] {
-				seen[k] = true
-				findings = append(findings, hit)
-			}
+			record(hit, hit.Kind)
 		}
+	}
+	for _, fn := range allFuncs {
 		for _, call := range fn.loopCalls {
 			if hit, ok := resolveTransitiveSink(fn, call, byName); ok {
-				k := fmt.Sprintf("%s:%d:%s:%s", hit.File, hit.Line, hit.Kind, hit.Chain)
-				if !seen[k] {
-					seen[k] = true
-					findings = append(findings, hit)
-				}
+				record(hit, strings.TrimPrefix(hit.Kind, "transitive_"))
 			}
 		}
 	}
@@ -131,7 +130,13 @@ type transitiveHop struct {
 
 func resolveTransitiveSink(origin *funcLoopInfo, call loopCallSite, byName map[string][]*funcLoopInfo) (LoopAmplificationFinding, bool) {
 	visited := map[*funcLoopInfo]bool{origin: true}
-	queue := seedTransitiveQueue(origin, call.callee, byName, visited)
+	var queue []transitiveHop
+	for _, t := range matchCalleeCandidates(origin, call.callee, byName) {
+		if !visited[t] {
+			visited[t] = true
+			queue = append(queue, transitiveHop{fn: t, chain: []string{origin.name, t.name}})
+		}
+	}
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
@@ -144,33 +149,17 @@ func resolveTransitiveSink(origin *funcLoopInfo, call loopCallSite, byName map[s
 			}, true
 		}
 		if len(cur.chain)-1 < maxLoopCallHops {
-			queue = expandTransitiveHops(cur, byName, visited, queue)
-		}
-	}
-	return LoopAmplificationFinding{}, false
-}
-
-func seedTransitiveQueue(origin *funcLoopInfo, callee string, byName map[string][]*funcLoopInfo, visited map[*funcLoopInfo]bool) []transitiveHop {
-	var queue []transitiveHop
-	for _, t := range matchCalleeCandidates(origin, callee, byName) {
-		if !visited[t] {
-			visited[t] = true
-			queue = append(queue, transitiveHop{fn: t, chain: []string{origin.name, t.name}})
-		}
-	}
-	return queue
-}
-
-func expandTransitiveHops(cur transitiveHop, byName map[string][]*funcLoopInfo, visited map[*funcLoopInfo]bool, queue []transitiveHop) []transitiveHop {
-	for _, nextName := range cur.fn.callees {
-		for _, nxt := range matchCalleeCandidates(cur.fn, nextName, byName) {
-			if !visited[nxt] {
-				visited[nxt] = true
-				queue = append(queue, transitiveHop{fn: nxt, chain: append(append([]string{}, cur.chain...), nxt.name)})
+			for _, nextName := range cur.fn.callees {
+				for _, nxt := range matchCalleeCandidates(cur.fn, nextName, byName) {
+					if !visited[nxt] {
+						visited[nxt] = true
+						queue = append(queue, transitiveHop{fn: nxt, chain: append(append([]string{}, cur.chain...), nxt.name)})
+					}
+				}
 			}
 		}
 	}
-	return queue
+	return LoopAmplificationFinding{}, false
 }
 
 func matchCalleeCandidates(caller *funcLoopInfo, callee string, byName map[string][]*funcLoopInfo) []*funcLoopInfo {
@@ -211,8 +200,7 @@ func extractFileLoopInfos(rel, lang string, content []byte) []*funcLoopInfo {
 	var infos []*funcLoopInfo
 	for _, fn := range funcs {
 		if fn.Line >= 1 && fn.LOC >= 1 && fn.Line <= len(lines) {
-			endIdx := min(len(lines), fn.Line-1+fn.LOC)
-			infos = append(infos, analyzeFunctionLoopBody(rel, lang, fn.Name, fn.Line, lines[fn.Line-1:endIdx]))
+			infos = append(infos, analyzeFunctionLoopBody(rel, lang, fn.Name, fn.Line, lines[fn.Line-1:min(len(lines), fn.Line-1+fn.LOC)]))
 		}
 	}
 	return infos
@@ -238,14 +226,17 @@ func analyzeFunctionLoopBody(rel, lang, name string, startLine int, bodyLines []
 		appendUniqueStrings(&info.directSinks, sinkSet, sinks)
 		calls := extractLineCallees(trimmed, name)
 		appendUniqueStrings(&info.callees, calleeSet, calls)
-		prevBrace := braceDepth
+		prevBrace, prevLoopDepth := braceDepth, len(loopStack)
 		loopStack, braceDepth = stepLoopScope(lang, rawLine, trimmed, loopStack, braceDepth)
 		if memoDepth > 0 && braceDepth < memoDepth {
 			memoDepth = 0
 		}
-		inAsync := fanout.step(lang, trimmed, prevBrace, braceDepth)
-		if len(loopStack) > 0 || isFuncLoopCall(lang, trimmed) {
-			recordLoopLineFindings(info, loopLineInput{startLine + idx, len(loopStack), joinChainedDotLine(bodyLines, idx, trimmed), sinks, calls, inAsync}, stringVars)
+		inAsync, effectiveLoopDepth := fanout.step(lang, trimmed, prevBrace, braceDepth), len(loopStack)
+		if isOneShotIterableLoopHeader(lang, trimmed) {
+			effectiveLoopDepth = prevLoopDepth
+		}
+		if effectiveLoopDepth > 0 || isFuncLoopCall(lang, trimmed) {
+			recordLoopLineFindings(info, loopLineInput{startLine + idx, effectiveLoopDepth, joinChainedDotLine(bodyLines, idx, trimmed), sinks, calls, inAsync}, stringVars)
 		}
 	}
 	return info
@@ -269,24 +260,27 @@ func appendUniqueStrings(dst *[]string, seen map[string]bool, items []string) {
 
 func recordLoopLineFindings(info *funcLoopInfo, in loopLineInput, stringVars map[string]bool) {
 	for _, sink := range in.sinks {
-		if in.inAsync && (sink == "http_in_loop" || sink == "sql_in_loop") {
-			continue
+		if !in.inAsync || (sink != "http_in_loop" && sink != "sql_in_loop") {
+			info.directHits = append(info.directHits, newLoopHit(info, in.lineNo, sink, "direct "+sink+" inside loop scope"))
 		}
-		info.directHits = append(info.directHits, LoopAmplificationFinding{
-			File: info.file, Line: in.lineNo, Function: info.name,
-			Kind: sink, Detail: "direct " + sink + " inside loop scope",
-		})
 	}
 	if isQuadraticLinearLine(info.lang, in.trimmed, in.loopDepth, stringVars) {
-		info.directHits = append(info.directHits, LoopAmplificationFinding{
-			File: info.file, Line: in.lineNo, Function: info.name,
-			Kind: "quadratic_nested_scan", Detail: "linear collection lookup inside loop scope (O(N^2))",
-		})
+		info.directHits = append(info.directHits, newLoopHit(info, in.lineNo, "quadratic_nested_scan", "linear collection lookup inside loop scope (O(N^2))"))
 	}
 	if !in.inAsync {
 		for _, c := range in.calls {
 			info.loopCalls = append(info.loopCalls, loopCallSite{line: in.lineNo, callee: c})
 		}
+	}
+}
+
+func newLoopHit(info *funcLoopInfo, line int, kind, detail string) LoopAmplificationFinding {
+	return LoopAmplificationFinding{
+		File:     info.file,
+		Line:     line,
+		Function: info.name,
+		Kind:     kind,
+		Detail:   detail,
 	}
 }
 
@@ -312,60 +306,14 @@ func isCollectionFindCall(lang, trimmed string) bool {
 	return ok && (strings.Contains(after, "=>") || strings.Contains(after, "function") || strings.Contains(after, "|"))
 }
 
-func stepLoopScope(lang, rawLine, trimmed string, stack []int, braceDepth int) ([]int, int) {
-	switch lang {
-	case langPython:
-		return stepPythonLoopScope(rawLine, trimmed, stack), braceDepth
-	case langRuby:
-		return stepRubyLoopScope(trimmed, stack), braceDepth
-	default:
-		return stepBraceLoopScope(trimmed, stack, braceDepth)
-	}
-}
-
-func stepPythonLoopScope(rawLine, trimmed string, stack []int) []int {
-	indent := countLeadingIndent(rawLine)
-	for len(stack) > 0 && indent <= stack[len(stack)-1] {
-		stack = stack[:len(stack)-1]
-	}
-	if loopHeaderPyRe.MatchString(trimmed) && !strings.HasPrefix(trimmed, "[") && !fixedLitLoopRe.MatchString(trimmed) {
-		return append(stack, indent)
-	}
-	return stack
-}
-
-func stepRubyLoopScope(trimmed string, stack []int) []int {
-	if trimmed == "end" && len(stack) > 0 {
-		stack = stack[:len(stack)-1]
-	}
-	if loopHeaderRubyRe.MatchString(trimmed) {
-		return append(stack, len(stack)+1)
-	}
-	return stack
-}
-
-func stepBraceLoopScope(trimmed string, stack []int, braceDepth int) ([]int, int) {
-	opens, closes := strings.Count(trimmed, "{"), strings.Count(trimmed, "}")
-	if loopHeaderBraceRe.MatchString(trimmed) && opens > 0 && !fixedLitLoopRe.MatchString(trimmed) && !daemonOrRetryLoopRe.MatchString(trimmed) {
-		stack = append(stack, braceDepth+1)
-	}
-	braceDepth = max(0, braceDepth+opens-closes)
-	for len(stack) > 0 && braceDepth < stack[len(stack)-1] {
-		stack = stack[:len(stack)-1]
-	}
-	return stack, braceDepth
-}
-
 func detectDirectLoopSinks(lang, line string, inMemo bool) []string {
 	if strings.IndexByte(line, '(') < 0 {
 		return nil
 	}
 	var hits []string
 	for _, rule := range loopSinkRules {
-		if inMemo && rule.kind == "regex_in_loop" {
-			continue
-		}
-		if rule.re.MatchString(line) || (rule.kind == "http_in_loop" && isBareHTTPFetchLine(lang, line)) {
+		isJSFetch := (lang == langTypeScript || lang == langJavaScript || lang == "svelte") && bareFetchLoopRe.MatchString(line)
+		if !(inMemo && rule.kind == "regex_in_loop") && (rule.re.MatchString(line) || (rule.kind == "http_in_loop" && isJSFetch)) {
 			hits = append(hits, rule.kind)
 		}
 	}
@@ -376,22 +324,16 @@ func extractLineCallees(line, selfName string) []string {
 	if strings.IndexByte(line, '(') < 0 {
 		return nil
 	}
-	matches := callTokenRe.FindAllStringSubmatch(line, -1)
-	if len(matches) == 0 {
-		return nil
-	}
 	var out []string
 	seen := make(map[string]bool)
-	for _, m := range matches {
-		qual, id := m[1], m[2]
-		if len(id) < 2 || nonCalleeKeywords[strings.ToLower(id)] || strings.EqualFold(id, selfName) {
-			continue
+	for _, m := range callTokenRe.FindAllStringSubmatch(line, -1) {
+		if qual, id := m[1], m[2]; len(id) >= 2 && !nonCalleeKeywords[strings.ToLower(id)] && !strings.EqualFold(id, selfName) {
+			tok := id
+			if qual != "" && qual != "this" && qual != "self" {
+				tok = qual + "." + id
+			}
+			appendUniqueStrings(&out, seen, []string{tok})
 		}
-		tok := id
-		if qual != "" && qual != "this" && qual != "self" {
-			tok = qual + "." + id
-		}
-		appendUniqueStrings(&out, seen, []string{tok})
 	}
 	return out
 }

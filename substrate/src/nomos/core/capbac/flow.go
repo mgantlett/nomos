@@ -65,6 +65,7 @@ type TaintEdge struct {
 	SourceTool string     `json:"source_tool"`
 	Resource   string     `json:"resource"`
 	RecordedAt string     `json:"recorded_at"`
+	HeadSHA    string     `json:"head_sha,omitempty"`
 }
 
 // CapabilityFlowGraph stores active session taint edges for compositional PreToolUse enforcement.
@@ -117,11 +118,16 @@ func (g *CapabilityFlowGraph) AddTaint(label TaintLabel, sourceTool, resource st
 		}
 		filtered = append(filtered, existing)
 	}
+	headSHA := ""
+	if isReleaseBlockingTaintLabel(label) && g.Workspace != "" {
+		headSHA = resolveGitHeadSHA(g.Workspace)
+	}
 	filtered = append(filtered, TaintEdge{
 		Label:      label,
 		SourceTool: sourceTool,
 		Resource:   resource,
 		RecordedAt: time.Now().UTC().Format(time.RFC3339),
+		HeadSHA:    headSHA,
 	})
 	if len(filtered) > maxActiveTaintEdges {
 		filtered = filtered[len(filtered)-maxActiveTaintEdges:]
@@ -194,6 +200,9 @@ func (g *CapabilityFlowGraph) evaluateSinkViolation(cmd string) (FlowDecision, b
 		}
 	}
 	if isPrivilegedReleaseCommand(cmd) {
+		if isPureGitPushCommand(cmd, g.Workspace) && g.isAttestedImmutableHeadPushAllowed() {
+			return FlowDecision{}, false
+		}
 		if dec, blocked := g.evaluateReleaseTaintBlock(); blocked {
 			return dec, true
 		}

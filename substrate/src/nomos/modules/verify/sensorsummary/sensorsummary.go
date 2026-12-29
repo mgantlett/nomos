@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/vscope"
 )
 
@@ -222,18 +223,11 @@ func scanPolyglotNonCommentLiterals(rel, text string, patterns []string, onHit f
 			continue
 		}
 		for _, p := range patterns {
-			if strings.Contains(line, p) && !isGenericPlaceholderPathLine(line, p) {
+			if physast.ContainsForbiddenLiteral(line, p) {
 				onHit(idx+1, p)
 			}
 		}
 	}
-}
-
-func isGenericPlaceholderPathLine(line, pat string) bool {
-	if len(pat) < 4 || pat[0] != '/' || pat[len(pat)-1] != '/' {
-		return false
-	}
-	return strings.Contains(line, "file://"+pat+"user/") || strings.Contains(line, "file://"+pat+"example/")
 }
 
 func stripLineComments(line, ext string, inBlock *bool) string {

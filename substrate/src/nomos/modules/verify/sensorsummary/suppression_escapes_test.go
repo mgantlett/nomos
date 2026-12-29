@@ -125,4 +125,9 @@ func TestScanBytesForLiterals_StripsCommentsAndRustCfgTest(t *testing.T) {
 	if got := ScanBytesForLiterals("src/cfg.ts", []byte(tsReal), []string{pat}); len(got) != 1 {
 		t.Fatalf("expected real TS string literal path leak flagged, got %v", got)
 	}
+	homePat := "/" + "home" + "/"
+	tsRelImport := "import { X } from \".." + homePat + "ThreadUndoNotice\";\nconst r = \"apps/mobile/src/features" + homePat + "env.ts\";\n"
+	if got := ScanBytesForLiterals("src/nav.tsx", []byte(tsRelImport), []string{homePat}); len(got) != 0 {
+		t.Fatalf("expected relative import and in-repo subpath ignored, got %v", got)
+	}
 }

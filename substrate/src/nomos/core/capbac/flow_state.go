@@ -149,10 +149,86 @@ func SanitizeWorkspaceExternalTaints(workspaceDir string) error {
 // @intent nomos_hermetic_worktree_spec.md #CapabilityFlowGraph
 func CheckWorkspaceReleaseTaint(workspaceDir string) FlowDecision {
 	graph := LoadWorkspaceFlowGraph(workspaceDir)
+	if graph.isAttestedImmutableHeadPushAllowed() {
+		return FlowDecision{Allowed: true, Role: FlowRoleNeutral}
+	}
 	if dec, blocked := graph.evaluateReleaseTaintBlock(); blocked {
 		return dec
 	}
 	return FlowDecision{Allowed: true, Role: FlowRoleNeutral}
+}
+
+func isReleaseBlockingTaintLabel(label TaintLabel) bool {
+	return label == TaintUntrustedExternal || label == TaintMCPUntrustedIngress
+}
+
+func (g *CapabilityFlowGraph) isAttestedImmutableHeadPushAllowed() bool {
+	if g == nil || strings.TrimSpace(g.Workspace) == "" {
+		return false
+	}
+	hasBlocking := false
+	var edges []TaintEdge
+	for _, edge := range g.ActiveTaints {
+		if isReleaseBlockingTaintLabel(edge.Label) {
+			hasBlocking = true
+			edges = append(edges, edge)
+		}
+	}
+	if !hasBlocking {
+		return true
+	}
+	curHead := resolveGitHeadSHA(g.Workspace)
+	if curHead == "" {
+		return false
+	}
+	for _, edge := range edges {
+		if edge.HeadSHA == "" || edge.HeadSHA != curHead {
+			return false
+		}
+	}
+	return hasAttestedReleaseReceipt(g.Workspace, curHead)
+}
+
+func isPureGitPushCommand(cmd, workspaceDir string) bool {
+	stripped := stripHeredocBodies(cmd)
+	if strings.Contains(stripped, "$(") || strings.ContainsRune(stripped, '`') {
+		return false
+	}
+	cleanWS := filepath.Clean(strings.TrimSpace(workspaceDir))
+	sawPush := false
+	for _, seg := range SplitUnquotedShellSegments(stripped) {
+		words := stripShellCommandWrappers(TokenizeQuotedShellWords(seg))
+		if len(words) == 0 {
+			continue
+		}
+		exe := normalizeExecName(words[0])
+		if exe == "cd" {
+			if len(words) != 2 || cleanWS == "." || filepath.Clean(words[1]) != cleanWS {
+				return false
+			}
+			continue
+		}
+		if exe != "git" || firstSubcommand(words[1:], gitGlobalValueFlags) != "push" {
+			return false
+		}
+		if !gitDashCTargetMatchesWorkspace(words[1:], cleanWS) {
+			return false
+		}
+		sawPush = true
+	}
+	return sawPush
+}
+
+func gitDashCTargetMatchesWorkspace(args []string, cleanWS string) bool {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-C" && i+1 < len(args) {
+			if cleanWS == "." || filepath.Clean(args[i+1]) != cleanWS {
+				return false
+			}
+			i++
+		}
+	}
+	return true
 }
 
 func resolveFlowStateFilePath(workspaceDir string) (string, error) {

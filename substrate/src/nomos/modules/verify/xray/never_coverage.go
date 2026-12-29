@@ -10,23 +10,17 @@ import (
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/config"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/constants"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace/mddoc"
 )
 
 const maxUnbackedWishItems = 20
 
 var (
-	governanceProseCandidates = []string{
-		"AGENTS.md",
-		"CLAUDE.md",
-		".cursorrules",
-		".windsurfrules",
-		".github/copilot-instructions.md",
-	}
 	prohibitiveRuleRe     = regexp.MustCompile(`(?i)\b(?:never|must\s+not|do\s+not|don't|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
 	strictProhibitiveRe   = regexp.MustCompile(`(?i)\b(?:never|must\s+not|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
 	nonImperativeDontRe   = regexp.MustCompile(`(?i)\b(?:don't|do\s+not)\s+(?:need|have|worry|hesitate|forget)\b|\b(?:you|we|they|it|users?|contributors?|callers?)\s+(?:probably\s+|usually\s+|generally\s+|normally\s+)?(?:don't|do\s+not)\b|\bthat\s+(?:do\s+not|don't)\b|\b(?:do\s+not|don't)\s*[.?!]?$`)
 	listPrefixRe          = regexp.MustCompile(`^\s*(?:[-*+>]\s+|\d+\.\s+)`)
-	tableDividerRe        = regexp.MustCompile(`^\s*\|[\s:-]+\|`)
 	sentenceSplitRe       = regexp.MustCompile(`[.!?]\s+|;\s+`)
 	descriptiveNeverRe    = regexp.MustCompile(`(?i)\b(?:is|are|was|were|has|have|had|will|would|can|could|that|which|files|binary|engine)\s+never\b`)
 	imperativeOtherRe     = regexp.MustCompile(`(?i)\b(?:must\s+not|must\s+never|should\s+never|do\s+not|don't|strictly\s+prohibited|prohibited|forbidden|disallow(?:ed)?)\b`)
@@ -173,7 +167,7 @@ func ScanNeverCoverage(rootDir string) *XrayNeverCoverage {
 	}
 	posture := inspectRepoSensorPosture(absRoot)
 	cov, seenText := &XrayNeverCoverage{}, make(map[string]bool)
-	for _, rel := range governanceProseCandidates {
+	for _, rel := range workspace.RootGovernanceProsePaths() {
 		raw, rErr := os.ReadFile(filepath.Join(absRoot, filepath.FromSlash(rel)))
 		if rErr != nil || len(raw) == 0 {
 			continue
@@ -222,7 +216,7 @@ func inspectRepoSensorPosture(root string) repoSensorPosture {
 		p.hasCredentialGuard = bd.CredentialReadMode != "" || len(bd.BlockedReadPaths) > 0
 	}
 	p.hasGitHooks = anyPathExists(root, ".git/hooks/pre-commit", ".pre-commit-config.yaml", ".husky/pre-commit")
-	p.hasAgentHooks = anyPathExists(root, ".claude/settings.json", ".codex/hooks.json", ".cursor/hooks.json", ".windsurf/hooks.json")
+	p.hasAgentHooks = anyPathExists(root, workspace.AgentHookConfigPaths()...)
 	p.hasCodeowners = anyPathExists(root, "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
 	p.hasCI = hasCIWorkflowFiles(root)
 	return p
@@ -257,25 +251,21 @@ type proseBlock struct {
 }
 
 func collapseWrappedProseBlocks(body string) []proseBlock {
+	doc := mddoc.ParseSanitized(body)
 	var blocks []proseBlock
-	inFence, canJoin := false, false
-	for idx, rawLine := range strings.Split(body, "\n") {
-		trimmed := strings.TrimSpace(rawLine)
-		if strings.HasPrefix(trimmed, "```") {
-			inFence, canJoin = !inFence, false
-			continue
-		}
-		if inFence || !isCandidateGovernanceLine(trimmed) {
+	canJoin := false
+	for _, ln := range doc.Lines {
+		if !isCandidateGovernanceLine(ln) {
 			canJoin = false
 			continue
 		}
-		isListOrRow := listPrefixRe.MatchString(rawLine) || strings.HasPrefix(trimmed, "|")
+		isListOrRow := ln.Kind == mddoc.BlockList || ln.Kind == mddoc.BlockTableRow
 		if canJoin && !isListOrRow {
-			blocks[len(blocks)-1].text += " " + trimmed
+			blocks[len(blocks)-1].text += " " + ln.Trimmed
 			continue
 		}
-		blocks = append(blocks, proseBlock{line: idx + 1, text: trimmed})
-		canJoin = !strings.HasPrefix(trimmed, "|")
+		blocks = append(blocks, proseBlock{line: ln.Line, text: ln.Trimmed})
+		canJoin = ln.Kind != mddoc.BlockTableRow
 	}
 	return blocks
 }
@@ -327,8 +317,12 @@ func isDescriptiveNonRuleNever(s string) bool {
 	return !imperativeOtherRe.MatchString(s) && descriptiveNeverRe.MatchString(s)
 }
 
-func isCandidateGovernanceLine(t string) bool {
-	return t != "" && !strings.HasPrefix(t, "#") && !strings.HasPrefix(t, "<!--") && !tableDividerRe.MatchString(t)
+func isCandidateGovernanceLine(ln mddoc.LineNode) bool {
+	return ln.Trimmed != "" &&
+		ln.Kind != mddoc.BlockFrontmatter &&
+		ln.Kind != mddoc.BlockFencedCode &&
+		ln.Kind != mddoc.BlockHeading &&
+		ln.Kind != mddoc.BlockTableDivider
 }
 
 func truncateRuleExcerpt(s string) string {

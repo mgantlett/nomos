@@ -286,7 +286,7 @@ func computeHangoverScore(rep *XrayReport) int {
 func boundedAgentIngressPenalty(issues []agentingress.AgentIngressFinding) int {
 	count := 0
 	for _, f := range issues {
-		if !strings.HasPrefix(f.Summary, "unpinned repo-local '") {
+		if f.IsHostile() {
 			count++
 		}
 	}

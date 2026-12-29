@@ -6,8 +6,9 @@ package agentingress
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"path"
 	"strings"
+
+	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
 )
 
 const (
@@ -21,6 +22,15 @@ const (
 	RuleCITrap = "ASC-CI-01"
 	// RuleInstructionPayload identifies covert HTML-comment prompt injections, untrusted pipe-to-shell loaders, base64 exec stagers, and non-disclosure directives in agent markdown files.
 	RuleInstructionPayload = "ASC-INS-01"
+
+	// DispositionHostile marks verified hostile ingress findings that penalize HangoverScore and trigger alerts.
+	DispositionHostile = "hostile"
+	// DispositionAdvisory marks non-hostile review-surface findings (such as audited clean repo-local hooks).
+	DispositionAdvisory = "advisory"
+	// ConfidenceVerified marks findings corroborated by structural/deterministic evidence.
+	ConfidenceVerified = "verified"
+	// ConfidenceHeuristic marks lower-confidence findings that surface as advisories on cold scans.
+	ConfidenceHeuristic = "heuristic"
 
 	dirClaude       = ".claude"
 	dirCursor       = ".cursor"
@@ -37,12 +47,25 @@ const (
 // AgentIngressFinding reports one deterministic Law 7 agent supply-chain finding (#AgentIngressFinding).
 // @intent nomos_hermetic_worktree_spec.md #AgentIngressFinding
 type AgentIngressFinding struct {
-	RuleID  string `json:"rule_id"`
-	File    string `json:"file"`
-	Line    int    `json:"line"`
-	Summary string `json:"summary"`
-	Remedy  string `json:"remedy"`
-	SHA256  string `json:"sha256,omitempty"`
+	RuleID      string `json:"rule_id"`
+	File        string `json:"file"`
+	Line        int    `json:"line"`
+	Summary     string `json:"summary"`
+	Remedy      string `json:"remedy"`
+	SHA256      string `json:"sha256,omitempty"`
+	Disposition string `json:"disposition,omitempty"`
+	Confidence  string `json:"confidence,omitempty"`
+}
+
+// IsHostile reports whether f represents a hostile verified supply-chain finding rather than a review advisory.
+func (f AgentIngressFinding) IsHostile() bool {
+	if f.Disposition == DispositionAdvisory || f.Confidence == ConfidenceHeuristic {
+		return false
+	}
+	if f.Disposition == DispositionHostile {
+		return true
+	}
+	return !strings.HasPrefix(f.Summary, repoLocalHookSummaryPrefix)
 }
 
 // ComputeSHA256Hex computes the lowercase 64-character SHA-256 hex digest of data (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
@@ -53,96 +76,17 @@ func ComputeSHA256Hex(data []byte) string {
 
 // NormalizeRelSlash normalizes a workspace-relative path to clean POSIX slash notation (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
 func NormalizeRelSlash(rel string) string {
-	s := strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/")
-	s = strings.TrimPrefix(s, "./")
-	clean := path.Clean(s)
-	if clean == "." {
-		return ""
-	}
-	return clean
+	return workspace.NormalizeRelSlash(rel)
 }
 
 // IsInstructionOrRuleRelPath reports whether relSlash targets a root or nested AI agent instruction or rule document (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
 func IsInstructionOrRuleRelPath(relSlash string) bool {
-	norm := strings.ToLower(NormalizeRelSlash(relSlash))
-	if norm == "" {
-		return false
-	}
-	base := path.Base(norm)
-	switch base {
-	case "agents.md", "claude.md", "gemini.md", ".cursorrules", ".windsurfrules", "skill.md":
-		return true
-	}
-	if norm == path.Join(dirGitHub, "copilot-instructions.md") {
-		return true
-	}
-	return hasAnyDirPrefix(norm, []string{
-		path.Join(dirCursor, "rules"),
-		path.Join(dirWindsurf, "rules"),
-		path.Join(dirClaude, "commands"),
-		path.Join(dirClaude, "agents"),
-		path.Join(dirGitHub, "instructions"),
-		path.Join(dirAgents, "skills"),
-		path.Join(dirAgents, "rules"),
-		path.Join(dirAgents, "workflows"),
-	})
+	return workspace.IsInstructionOrRuleRelPath(relSlash)
 }
 
 // IsAgentControlPlaneRelPath reports whether relSlash targets an executable agent, IDE, MCP, container, Git, or CI control-plane file (@intent nomos_hermetic_worktree_spec.md #AgentIngressFinding).
 func IsAgentControlPlaneRelPath(relSlash string) bool {
-	norm := strings.ToLower(NormalizeRelSlash(relSlash))
-	if norm == "" {
-		return false
-	}
-	if IsInstructionOrRuleRelPath(norm) || isExactControlPlaneFile(norm) {
-		return true
-	}
-	return hasAnyDirPrefix(norm, []string{
-		path.Join(dirGitHub, "hooks"),
-		path.Join(dirGitHub, "workflows"),
-		path.Join(dirGemini, "hooks"),
-		dirOpenCode,
-		dirCodex,
-		dirWindsurf,
-	})
-}
-
-func isExactControlPlaneFile(norm string) bool {
-	exact := []string{
-		path.Join(dirClaude, "settings.json"),
-		path.Join(dirClaude, "settings.local.json"),
-		".mcp.json",
-		path.Join(dirCursor, "mcp.json"),
-		path.Join(dirCursor, "hooks.json"),
-		path.Join(dirVSCode, "settings.json"),
-		path.Join(dirVSCode, "tasks.json"),
-		path.Join(dirVSCode, "launch.json"),
-		path.Join(dirVSCode, "mcp.json"),
-		path.Join(dirVSCode, "extensions.json"),
-		path.Join(dirGemini, "settings.json"),
-		path.Join(dirAgents, "hooks.json"),
-		"opencode.json",
-		path.Join(dirDevContainer, "devcontainer.json"),
-		".envrc",
-		".mise.toml",
-		".gitattributes",
-		".gitmodules",
-	}
-	for _, item := range exact {
-		if norm == item {
-			return true
-		}
-	}
-	return false
-}
-
-func hasAnyDirPrefix(norm string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if norm == p || strings.HasPrefix(norm, p+"/") {
-			return true
-		}
-	}
-	return false
+	return workspace.IsAgentControlPlaneRelPath(relSlash)
 }
 
 func isPinnedDigest(relSlash string, data []byte, pins map[string]string) bool {

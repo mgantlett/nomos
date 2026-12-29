@@ -136,7 +136,7 @@ func discoverProductionRoots(
 
 func isToolingConfigRoot(relSlash string) bool {
 	base := strings.ToLower(path.Base(relSlash))
-	return workspace.IsJSConfigFilePath(relSlash) || strings.HasPrefix(base, ".eslintrc.") || strings.Contains(base, ".config.")
+	return workspace.IsJSConfigFilePath(relSlash) || strings.HasPrefix(base, ".eslintrc.") || strings.Contains(base, ".config.") || strings.HasSuffix(base, ".gradle.kts")
 }
 
 func moduleEcosystemForLanguage(lang string) string {
@@ -212,10 +212,7 @@ func hasEntrypointDirOrWebConvention(relSlash string) bool {
 	}
 	base := path.Base(relSlash)
 	lowerBase := strings.ToLower(base)
-	if strings.HasPrefix(base, "+") || strings.Contains(lowerBase, ".config.") {
-		return true
-	}
-	if strings.HasSuffix(lowerBase, ".gradle.kts") || strings.HasSuffix(lowerBase, ".tmpl") || webHookBases[lowerBase] {
+	if strings.HasPrefix(base, "+") || strings.Contains(lowerBase, ".config.") || strings.HasSuffix(lowerBase, ".tmpl") || webHookBases[lowerBase] {
 		return true
 	}
 	if (lowerBase == "hooks.ts" || lowerBase == "hooks.js") && path.Base(path.Dir(relSlash)) == "src" {

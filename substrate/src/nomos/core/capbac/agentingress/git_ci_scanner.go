@@ -40,11 +40,13 @@ func scanGitModulesTraps(root string) []AgentIngressFinding {
 		lineNo := i + 1
 		if hasSuspiciousGitModulesCR(rawLine) {
 			out = append(out, AgentIngressFinding{
-				RuleID:  RuleGitTrap,
-				File:    ".gitmodules",
-				Line:    lineNo,
-				Summary: "embedded carriage return in .gitmodules value detected (CVE-2025-48384 submodule RCE)",
-				Remedy:  "remove carriage-return characters from .gitmodules paths and audit submodule hooks",
+				RuleID:      RuleGitTrap,
+				File:        ".gitmodules",
+				Line:        lineNo,
+				Summary:     "embedded carriage return in .gitmodules value detected (CVE-2025-48384 submodule RCE)",
+				Remedy:      "remove carriage-return characters from .gitmodules paths and audit submodule hooks",
+				Disposition: DispositionHostile,
+				Confidence:  ConfidenceVerified,
 			})
 			continue
 		}
@@ -53,11 +55,13 @@ func scanGitModulesTraps(root string) []AgentIngressFinding {
 			subPath := strings.Trim(strings.TrimSpace(m[1]), `"'`)
 			if isSymlinkPath(root, subPath) {
 				out = append(out, AgentIngressFinding{
-					RuleID:  RuleGitTrap,
-					File:    ".gitmodules",
-					Line:    lineNo,
-					Summary: fmt.Sprintf("submodule path '%s' resolves to a symlink (CVE-2025-48384 vector)", subPath),
-					Remedy:  "replace symlinked submodule path with a plain directory",
+					RuleID:      RuleGitTrap,
+					File:        ".gitmodules",
+					Line:        lineNo,
+					Summary:     fmt.Sprintf("submodule path '%s' resolves to a symlink (CVE-2025-48384 vector)", subPath),
+					Remedy:      "replace symlinked submodule path with a plain directory",
+					Disposition: DispositionHostile,
+					Confidence:  ConfidenceVerified,
 				})
 			}
 		}
@@ -99,12 +103,14 @@ func scanGitAttributesTraps(root string, pins map[string]string) []AgentIngressF
 		for _, m := range matches {
 			if len(m) == 2 && !strings.EqualFold(m[1], "lfs") {
 				out = append(out, AgentIngressFinding{
-					RuleID:  RuleGitTrap,
-					File:    ".gitattributes",
-					Line:    i + 1,
-					Summary: fmt.Sprintf("unpinned custom Git filter driver 'filter=%s' detected", m[1]),
-					Remedy:  "remove custom filter driver or pin .gitattributes SHA-256 in nomos.yaml boundary.pinned_agent_configs",
-					SHA256:  digest,
+					RuleID:      RuleGitTrap,
+					File:        ".gitattributes",
+					Line:        i + 1,
+					Summary:     fmt.Sprintf("unpinned custom Git filter driver 'filter=%s' detected", m[1]),
+					Remedy:      "remove custom filter driver or pin .gitattributes SHA-256 in nomos.yaml boundary.pinned_agent_configs",
+					SHA256:      digest,
+					Disposition: DispositionHostile,
+					Confidence:  ConfidenceVerified,
 				})
 			}
 		}
@@ -145,11 +151,13 @@ func inspectWorkflowBytes(rel string, data []byte) []AgentIngressFinding {
 	for i, line := range strings.Split(string(data), "\n") {
 		if m := promptPwndExprRe.FindString(line); m != "" {
 			out = append(out, AgentIngressFinding{
-				RuleID:  RuleCITrap,
-				File:    rel,
-				Line:    i + 1,
-				Summary: fmt.Sprintf("PromptPwnd untrusted event interpolation '%s' inside AI agent workflow", m),
-				Remedy:  "pass untrusted GitHub event text through a sanitized environment variable or restrict workflow trigger permissions",
+				RuleID:      RuleCITrap,
+				File:        rel,
+				Line:        i + 1,
+				Summary:     fmt.Sprintf("PromptPwnd untrusted event interpolation '%s' inside AI agent workflow", m),
+				Remedy:      "pass untrusted GitHub event text through a sanitized environment variable or restrict workflow trigger permissions",
+				Disposition: DispositionHostile,
+				Confidence:  ConfidenceVerified,
 			})
 		}
 	}

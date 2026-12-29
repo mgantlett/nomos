@@ -60,8 +60,47 @@ func discoverDirectManifestDeps(absRoot string) []manifestDepSpec {
 	for _, relMod := range []string{"go.mod", "substrate/go.mod"} {
 		out = append(out, parseGoModDirectDeps(absRoot, relMod)...)
 	}
-	out = append(out, parsePackageJSONDirectDeps(absRoot, "package.json")...)
-	out = append(out, parseCargoTomlDirectDeps(absRoot, "Cargo.toml")...)
+	npmDeps := parsePackageJSONDirectDeps(absRoot, "package.json")
+	if len(npmDeps) == 0 {
+		npmDeps = collectWorkspaceManifestDeps(absRoot, []string{"apps/*/package.json", "packages/*/package.json"}, parsePackageJSONDirectDeps)
+	}
+	out = append(out, npmDeps...)
+	cargoDeps := parseCargoTomlDirectDeps(absRoot, "Cargo.toml")
+	if len(cargoDeps) == 0 {
+		cargoDeps = collectWorkspaceManifestDeps(absRoot, []string{"crates/*/Cargo.toml", "native/*/Cargo.toml"}, parseCargoTomlDirectDeps)
+	}
+	return append(out, cargoDeps...)
+}
+
+func collectWorkspaceManifestDeps(absRoot string, patterns []string, parse func(string, string) []manifestDepSpec) []manifestDepSpec {
+	var relManifests []string
+	seenManifest := map[string]bool{}
+	for _, pat := range patterns {
+		matches, err := filepath.Glob(filepath.Join(absRoot, filepath.FromSlash(pat)))
+		if err != nil {
+			continue
+		}
+		for _, m := range matches {
+			if rel, rErr := filepath.Rel(absRoot, m); rErr == nil {
+				slash := filepath.ToSlash(rel)
+				if !seenManifest[slash] {
+					seenManifest[slash] = true
+					relManifests = append(relManifests, slash)
+				}
+			}
+		}
+	}
+	sort.Strings(relManifests)
+	seenDep := map[string]bool{}
+	var out []manifestDepSpec
+	for _, rel := range relManifests {
+		for _, d := range parse(absRoot, rel) {
+			if !seenDep[d.dep] {
+				seenDep[d.dep] = true
+				out = append(out, d)
+			}
+		}
+	}
 	return out
 }
 
@@ -122,8 +161,13 @@ func parsePackageJSONDirectDeps(absRoot, relManifest string) []manifestDepSpec {
 		return nil
 	}
 	names := make([]string, 0, len(parsed.Dependencies))
-	for name := range parsed.Dependencies {
-		names = append(names, name)
+	for name, ver := range parsed.Dependencies {
+		if !isWorkspaceProtocolVersion(ver) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
 	}
 	sort.Strings(names)
 	out := make([]manifestDepSpec, 0, len(names))

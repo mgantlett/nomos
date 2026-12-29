@@ -7,11 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/constants"
 	"github.com/mgantlett/nomos/substrate/src/nomos/core/workspace"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/physast"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/vscope"
 )
 
@@ -42,6 +42,7 @@ type repoDriftContext struct {
 	subpkgPaths  map[string]bool
 	hasPkgJSON   bool
 	npmScripts   map[string]bool
+	pkgBins      map[string]bool
 	hasMakefile  bool
 	makeTargets  map[string]bool
 	symbolCache  map[string]map[string]bool
@@ -60,7 +61,7 @@ func ScanRepoInstructionDrift(rootDir string) *InstructionDriftSummary {
 	if err != nil {
 		return nil
 	}
-	candidates := discoverInstructionFiles(absRoot)
+	candidates := workspace.DiscoverInstructionFiles(absRoot)
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -150,80 +151,13 @@ func recordDriftFinding(sum *InstructionDriftSummary, f InstructionDriftFinding)
 	}
 }
 
-func discoverInstructionFiles(absRoot string) []string {
-	var found []string
-	seen := make(map[string]bool)
-	addIfFile := func(rel string) {
-		slash := filepath.ToSlash(rel)
-		if seen[slash] {
-			return
-		}
-		if fi, err := os.Stat(filepath.Join(absRoot, filepath.FromSlash(slash))); err == nil && !fi.IsDir() && fi.Size() <= 512*1024 {
-			seen[slash] = true
-			found = append(found, slash)
-		}
-	}
-	for _, rootDoc := range []string{"CLAUDE.md", "AGENTS.md", ".cursorrules", ".github/copilot-instructions.md"} {
-		addIfFile(rootDoc)
-	}
-	walkInstructionSubtree(absRoot, absRoot, addIfFile)
-	for _, hiddenDir := range []string{".claude", ".cursor", constants.DirAgents} {
-		sub := filepath.Join(absRoot, hiddenDir)
-		if fi, err := os.Stat(sub); err == nil && fi.IsDir() {
-			walkInstructionSubtree(absRoot, sub, addIfFile)
-		}
-	}
-	sort.Strings(found)
-	return found
-}
-
-func walkInstructionSubtree(absRoot, startDir string, addIfFile func(string)) {
-	if walkErr := filepath.WalkDir(startDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if path != startDir && shouldSkipInstructionWalkDir(d.Name()) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if isNestedInstructionFileName(path, d.Name()) {
-			if rel, rErr := filepath.Rel(absRoot, path); rErr == nil {
-				addIfFile(rel)
-			}
-		}
-		return nil
-	}); walkErr != nil {
-		return
-	}
-}
-
-func shouldSkipInstructionWalkDir(name string) bool {
-	low := strings.ToLower(name)
-	if low == "testdata" || workspace.IsIgnoredScanDir(name) {
-		return true
-	}
-	return strings.HasPrefix(name, ".") && low != ".claude" && low != ".cursor" && name != constants.DirAgents
-}
-
-func isNestedInstructionFileName(fullPath, name string) bool {
-	slash := filepath.ToSlash(fullPath)
-	if name == "CLAUDE.md" || name == "AGENTS.md" || name == "SKILL.md" {
-		return true
-	}
-	if strings.Contains(slash, "/.cursor/rules/") && strings.HasSuffix(name, ".mdc") {
-		return true
-	}
-	return strings.Contains(slash, "/.claude/commands/") && strings.HasSuffix(name, ".md")
-}
-
 func buildRepoDriftContext(absRoot string) *repoDriftContext {
 	ctx := &repoDriftContext{
 		rootDir:      absRoot,
 		topLevelDirs: loadTopLevelDirs(absRoot),
 		subpkgPaths:  make(map[string]bool),
 		npmScripts:   make(map[string]bool),
+		pkgBins:      make(map[string]bool),
 		makeTargets:  make(map[string]bool),
 		symbolCache:  make(map[string]map[string]bool),
 	}
@@ -238,7 +172,7 @@ func loadTopLevelDirs(absRoot string) map[string]bool {
 		return out
 	}
 	for _, e := range entries {
-		if e.IsDir() && !shouldSkipInstructionWalkDir(e.Name()) {
+		if e.IsDir() && !workspace.ShouldSkipInstructionWalkDir(e.Name()) {
 			out[e.Name()] = true
 		}
 	}
@@ -249,24 +183,36 @@ func populateRepoScriptsAndSubpaths(absRoot string, ctx *repoDriftContext) {
 	rootPkg := filepath.Join(absRoot, "package.json")
 	if raw, err := os.ReadFile(rootPkg); err == nil {
 		ctx.hasPkgJSON = true
-		mergePackageScriptsJSON(raw, ctx.npmScripts)
+		physast.MergePackageScriptsAndBins(raw, ctx.npmScripts, ctx.pkgBins)
 	}
 	foundMake := false
+	unitDirs := make(map[string]bool)
+	var allRelFiles []string
 	_ = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if d.IsDir() {
-			if p != absRoot && shouldSkipInstructionWalkDir(d.Name()) {
+			if p != absRoot && workspace.ShouldSkipInstructionWalkDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if rel, rErr := filepath.Rel(absRoot, p); rErr == nil {
+			slash := filepath.ToSlash(rel)
+			allRelFiles = append(allRelFiles, slash)
+			if workspace.IsUnitRootManifestFile(d.Name()) {
+				if dir := filepath.ToSlash(filepath.Dir(slash)); dir != "." && dir != "" {
+					unitDirs[dir] = true
+				}
+			}
 		}
 		if visitDriftWalkFile(absRoot, rootPkg, p, d.Name(), ctx) {
 			foundMake = true
 		}
 		return nil
 	})
+	recordUnitRootFilePaths(allRelFiles, unitDirs, ctx.subpkgPaths)
 	ctx.hasMakefile = foundMake && len(ctx.makeTargets) > 0
 }
 
@@ -274,9 +220,10 @@ func visitDriftWalkFile(absRoot, rootPkg, p, name string, ctx *repoDriftContext)
 	if rel, rErr := filepath.Rel(absRoot, p); rErr == nil {
 		recordSubpkgDocPath(filepath.ToSlash(rel), ctx.subpkgPaths)
 	}
-	if ctx.hasPkgJSON && name == "package.json" && p != rootPkg {
+	if name == "package.json" && p != rootPkg {
 		if subRaw, sErr := os.ReadFile(p); sErr == nil {
-			mergePackageScriptsJSON(subRaw, ctx.npmScripts)
+			ctx.hasPkgJSON = true
+			physast.MergePackageScriptsAndBins(subRaw, ctx.npmScripts, ctx.pkgBins)
 		}
 		return false
 	}
@@ -287,17 +234,6 @@ func visitDriftWalkFile(absRoot, rootPkg, p, name string, ctx *repoDriftContext)
 		}
 	}
 	return false
-}
-
-func mergePackageScriptsJSON(raw []byte, dst map[string]bool) {
-	var parsed struct {
-		Scripts map[string]string `json:"scripts"`
-	}
-	if json.Unmarshal(raw, &parsed) == nil {
-		for k := range parsed.Scripts {
-			dst[k] = true
-		}
-	}
 }
 
 func parseMakefileTargets(body string, dst map[string]bool) {
@@ -316,6 +252,19 @@ func parseMakefileTargets(body string, dst map[string]bool) {
 		for _, tok := range strings.Fields(lhs) {
 			if !strings.HasPrefix(tok, ".") && !strings.ContainsAny(tok, "%*") {
 				dst[tok] = true
+			}
+		}
+	}
+}
+
+func recordUnitRootFilePaths(allRelFiles []string, unitDirs, dst map[string]bool) {
+	for _, rel := range allRelFiles {
+		recordSubpkgDocPath(rel, dst)
+		for dir := filepath.ToSlash(filepath.Dir(rel)); dir != "." && dir != "" && dir != "/"; dir = filepath.ToSlash(filepath.Dir(dir)) {
+			if unitDirs[dir] {
+				if tail := strings.TrimPrefix(rel, dir+"/"); strings.Contains(tail, "/") {
+					dst[tail] = true
+				}
 			}
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/astdebt"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/impact"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast/noopcb"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/sensorsummary"
 )
 
@@ -231,7 +232,12 @@ func computeImplementationMetrics(relSlash, lang string, loc int, data []byte, t
 	}
 	stubs := 0
 	if !isExampleOrTypingStubExempt(relSlash, lang) {
-		stubs = len(eval.EmptyBlocks) + countExplicitStubsOutsideSpans(lang, metricData, eval.Functions)
+		for _, fn := range eval.Functions {
+			if fn.EmptyBlock && !noopcb.IsEmptyFuncNoOp(lang, metricData, fn.Line, fn.LOC) {
+				stubs++
+			}
+		}
+		stubs += countExplicitStubsOutsideSpans(lang, metricData, eval.Functions)
 	}
 	sinks := len(sensorsummary.DetectPolyglotCWESinks(relSlash, metricData))
 	maxParams, maxNesting, highArity, deepNest := astdebt.SummarizeFileArityAndNesting(
@@ -321,6 +327,7 @@ func finalizeScanReport(absRoot string, topLimit int, start time.Time, acc *scan
 	acc.report.InstructionDrift = ScanInstructionDrift(absRoot, nil, nil)
 	acc.report.DependencyLeverage = ScanDependencyLeverage(absRoot, sourcePaths)
 	acc.report.AgentIngressIssues = evaluateXrayAgentIngress(absRoot)
+	acc.report.AgentConfigFiles, acc.report.SkillCatalogFiles = workspace.ClassifyRepoAgentSurface(absRoot)
 	acc.report.BaselineEnvelope.ObservedInstructionDrift = intPtr(instructionDriftTotal(acc.report.InstructionDrift))
 	acc.report.BaselineEnvelope.ObservedUntrackedWorkarounds = intPtr(acc.report.UntrackedWorkarounds)
 	applyTopologyMetrics(absRoot, acc)

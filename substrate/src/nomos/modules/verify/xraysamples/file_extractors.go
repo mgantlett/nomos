@@ -13,6 +13,7 @@ import (
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/astdebt"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/impact"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast"
+	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/polyast/noopcb"
 	"github.com/mgantlett/nomos/substrate/src/nomos/modules/verify/sensorsummary"
 )
 
@@ -85,18 +86,7 @@ func ExtractSecurityAndLeakHits(
 	}
 	var out []CandidateHit
 	for _, rawSink := range sensorsummary.DetectPolyglotCWESinks(relSlash, src) {
-		detail := sanitizeDetailText(strings.TrimSpace(recipeTailRe.ReplaceAllString(rawSink, "")))
-		if entrypointHops != nil {
-			if entrypointPath != "" {
-				detail = fmt.Sprintf("%s (reachable in %d hops via %s)", detail, *entrypointHops, entrypointPath)
-			} else {
-				detail = fmt.Sprintf("%s (reachable in %d hops)", detail, *entrypointHops)
-			}
-		}
-		weight := 14
-		if entrypointHops != nil {
-			weight = 20
-		}
+		detail, weight := formatSinkDetail(rawSink, entrypointHops, entrypointPath)
 		out = append(out, CandidateHit{
 			File:    relSlash,
 			Line:    findSinkApproxLine(src, detail),
@@ -119,13 +109,36 @@ func ExtractSecurityAndLeakHits(
 	if pathLeaks > 0 {
 		out = append(out, CandidateHit{
 			File:    relSlash,
-			Line:    0,
+			Line:    findPathLeakLine(relSlash, src),
 			SubKind: "path_leak",
 			Detail:  fmt.Sprintf("%d hardcoded workstation path literal(s)", pathLeaks),
 			Weight:  10,
 		})
 	}
 	return out
+}
+
+func formatSinkDetail(rawSink string, entrypointHops *int, entrypointPath string) (string, int) {
+	detail := sanitizeDetailText(strings.TrimSpace(recipeTailRe.ReplaceAllString(rawSink, "")))
+	if entrypointHops == nil {
+		return detail, 14
+	}
+	if entrypointPath != "" {
+		return fmt.Sprintf("%s (reachable in %d hops via %s)", detail, *entrypointHops, entrypointPath), 20
+	}
+	return fmt.Sprintf("%s (reachable in %d hops)", detail, *entrypointHops), 20
+}
+
+func findPathLeakLine(relSlash string, src []byte) int {
+	pats := []string{"/" + "home" + "/", "/" + "Users" + "/", "/" + "var" + "/" + "home" + "/"}
+	if hits := sensorsummary.ScanBytesForLiterals(relSlash, src, pats); len(hits) > 0 {
+		line, detail := parseFileLineDetail(relSlash, hits[0])
+		if line > 0 && detail != "" {
+			return line
+		}
+		return line
+	}
+	return 0
 }
 
 // ExtractStubHits extracts line-level empty block and explicit placeholder stub findings for one file.
@@ -135,17 +148,21 @@ func ExtractStubHits(relSlash, lang string, src []byte, thresholds polyast.Engin
 	}
 	var out []CandidateHit
 	if funcs, err := polyast.ExtractFunctions(lang, relSlash, src); err == nil {
-		fnLines := make(map[string]int, len(funcs))
+		fnLines := make(map[string]polyast.FunctionMetric, len(funcs))
 		for _, fn := range funcs {
 			if fn.Name != "" && fn.Line > 0 {
-				fnLines[fn.Name] = fn.Line
+				fnLines[fn.Name] = fn
 			}
 		}
 		eval := polyast.BuildEvaluationReport(relSlash, countSourceLines(src), funcs, thresholds)
 		for _, block := range eval.EmptyBlocks {
 			line, detail := parseFileLineDetail(relSlash, block)
+			meta := fnLines[detail]
 			if line == 0 {
-				line = fnLines[detail]
+				line = meta.Line
+			}
+			if noopcb.IsEmptyFuncNoOp(lang, src, line, meta.LOC) {
+				continue
 			}
 			out = append(out, CandidateHit{
 				File:    relSlash,
@@ -218,15 +235,15 @@ func classifyCWESubKind(detail string) string {
 }
 
 func findSinkApproxLine(src []byte, detail string) int {
-	lower := strings.ToLower(detail)
-	tokens := sinkSearchTokens(lower)
+	tokens := sinkSearchTokens(strings.ToLower(detail))
 	if len(tokens) == 0 {
 		return 0
 	}
-	for i, lineText := range strings.Split(string(src), "\n") {
-		lt := strings.ToLower(lineText)
-		for _, tok := range tokens {
-			if strings.Contains(lt, tok) {
+	lines := strings.Split(string(src), "\n")
+	for _, tok := range tokens {
+		for i, lineText := range lines {
+			lt := strings.ToLower(strings.TrimSpace(lineText))
+			if !strings.HasPrefix(lt, "import ") && strings.Contains(lt, tok) {
 				return i + 1
 			}
 		}
@@ -239,7 +256,7 @@ func sinkSearchTokens(lowerDetail string) []string {
 	case strings.Contains(lowerDetail, "cwe-89"):
 		return []string{"execute(", "query(", "queryrow(", "order by"}
 	case strings.Contains(lowerDetail, "cwe-78"):
-		return []string{"shell=true", "exec.command", "child_process", "os.system", "subprocess"}
+		return []string{"execsync(", "exec(", "shell=true", "exec.command", "os.system", "subprocess"}
 	case strings.Contains(lowerDetail, "cwe-295"):
 		return []string{"insecureskipverify", "verify=false", "rejectunauthorized"}
 	case strings.Contains(lowerDetail, "cwe-22"):
