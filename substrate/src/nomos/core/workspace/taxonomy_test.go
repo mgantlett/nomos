@@ -28,3 +28,22 @@ func TestWorkspaceTaxonomyPredicates(t *testing.T) {
 		t.Fatal("unexpected config, barrel, or base-branch helper result")
 	}
 }
+
+// @verifies TC-POLY-009
+func TestWorkspaceTaxonomy_BloodAndRattle(t *testing.T) {
+	if LanguageByExt("main.blood") != "blood" || LanguageByExt("lib.rt") != "rattle" {
+		t.Fatal("expected blood and rattle language mappings")
+	}
+	if !IsCodeSourceExt("app.blood") || !IsCodeSourceExt("mod.rt") {
+		t.Fatal("expected .blood and .rt to be code source extensions")
+	}
+	if IsCodeSourceExt("apps/bawk/package.blood") || IsCodeSourceExt("workspace.blood") {
+		t.Fatal("expected package.blood and workspace.blood excluded from code source extensions")
+	}
+	if !IsPolyglotTestPath("pkg/array_tests.blood") || !IsPolyglotTestPath("src/math_test.rt") {
+		t.Fatal("expected .blood and .rt test suffixes to be recognized")
+	}
+	if !IsGeneratedArtifactFileName("nat-rec.core.antt") || !IsAuxiliaryNonProdFile("apps/bawk/package.blood") {
+		t.Fatal("expected .core.antt generated and package.blood auxiliary classifications")
+	}
+}

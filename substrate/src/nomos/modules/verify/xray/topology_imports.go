@@ -204,7 +204,7 @@ func resolveGoOrRustImportTargets(relFile, rawImp string, idx *topologyIndexMaps
 		}
 		return nil, true
 	}
-	if strings.HasSuffix(relFile, ".rs") && !strings.HasPrefix(strings.TrimSpace(rawImp), ".") {
+	if (strings.HasSuffix(relFile, ".rs") || strings.HasSuffix(relFile, ".rt")) && !strings.HasPrefix(strings.TrimSpace(rawImp), ".") {
 		srcPre := findEnclosingSegmentPrefix(path.Dir(relFile), "src")
 		return matchPathCandidates(physast.ResolveRustUseCandidates(relFile, strings.TrimSpace(rawImp), srcPre, idx.cargoCrates), idx.fileSet), true
 	}

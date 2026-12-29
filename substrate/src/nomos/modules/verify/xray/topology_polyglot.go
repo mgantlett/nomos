@@ -30,6 +30,7 @@ type polyglotTopologyIndex struct {
 	jvmPkgFiles  map[string][]string
 	csNsFiles    map[string][]string
 	php          *phpTopologyIndex
+	blood        *physast.BloodTopologyIndex
 	hasRailsApp  bool
 	hasDjangoApp bool
 }
@@ -39,6 +40,7 @@ func buildPolyglotTopologyIndex(in topologyBuildInput, files []string) *polyglot
 		jvmPkgFiles: make(map[string][]string),
 		csNsFiles:   make(map[string][]string),
 		php:         buildPHPTopologyIndex(in.absRoot, in, files),
+		blood:       physast.BuildBloodTopologyIndex(in.absRoot, files, in.nonTestSources),
 	}
 	libSeen := make(map[string]bool)
 	pySeen := make(map[string]bool)
@@ -113,8 +115,10 @@ func appendLanguageExtraImports(rel string, imports []string, src []byte) []stri
 		return appendBundlerConfigImports(imports, src)
 	}
 	switch strings.ToLower(path.Ext(rel)) {
-	case ".rs":
+	case ".rs", ".rt":
 		return physast.AppendRustModImports(rel, imports, src)
+	case ".blood":
+		return physast.AppendBloodExtraImports(imports, src)
 	case ".py":
 		return appendPythonRelFromListImports(imports, src)
 	case ".rb":
@@ -237,8 +241,7 @@ func resolveJVMOrCSharpImports(relFile, rawImp string, idx *topologyIndexMaps) [
 func filterFilesByStem(files []string, stem string) []string {
 	var out []string
 	for _, f := range files {
-		base := strings.TrimSuffix(path.Base(f), path.Ext(f))
-		if base == stem {
+		if strings.TrimSuffix(path.Base(f), path.Ext(f)) == stem {
 			out = append(out, f)
 		}
 	}
@@ -262,6 +265,9 @@ func resolvePolyglotImportTargets(relFile, rawImp string, idx *topologyIndexMaps
 	if strings.HasSuffix(relFile, ".rb") && idx.poly != nil {
 		return matchPathCandidates(resolveRubyImportCandidates(relFile, rawImp, idx.poly.rubyLibRoots), idx.fileSet), true
 	}
+	if strings.HasSuffix(relFile, ".blood") && idx.poly != nil {
+		return physast.ResolveBloodImportTargets(rawImp, idx.poly.blood), true
+	}
 	if strings.HasSuffix(relFile, ".php") || strings.HasSuffix(relFile, ".phtml") {
 		return resolvePHPImportTargets(relFile, rawImp, idx), true
 	}
@@ -274,14 +280,12 @@ func resolvePolyglotImportTargets(relFile, rawImp string, idx *topologyIndexMaps
 }
 
 func isSameDirPeerExt(ext string) bool {
-	return ext == ".java" || ext == ".kt" || ext == ".kts" || ext == ".cs"
+	return ext == ".java" || ext == ".kt" || ext == ".kts" || ext == ".cs" || ext == ".blood"
 }
 
 func isRailsAutoloadHub(rel string, idx *topologyIndexMaps) bool {
-	if idx.poly == nil || !idx.poly.hasRailsApp || !strings.HasSuffix(rel, ".rb") {
-		return false
-	}
-	return strings.HasSuffix(rel, "/engine.rb") || (strings.HasPrefix(rel, "lib/") && strings.Count(rel, "/") == 1)
+	return idx.poly != nil && idx.poly.hasRailsApp && strings.HasSuffix(rel, ".rb") &&
+		(strings.HasSuffix(rel, "/engine.rb") || (strings.HasPrefix(rel, "lib/") && strings.Count(rel, "/") == 1))
 }
 
 func addPolyglotPackageAndHeaderPeers(rel string, idx *topologyIndexMaps, edgeSet map[string]bool) {
@@ -292,6 +296,9 @@ func addPolyglotPackageAndHeaderPeers(rel string, idx *topologyIndexMaps, edgeSe
 				edgeSet[sib] = true
 			}
 		}
+	}
+	if ext == ".blood" && idx.poly != nil {
+		physast.AddBloodNamespacePeers(rel, idx.poly.blood, edgeSet)
 	}
 	if isRailsAutoloadHub(rel, idx) {
 		for f := range idx.fileSet {
@@ -343,6 +350,9 @@ func linkCHeaderToSameDirUnits(files []string, adj map[string][]string) {
 }
 
 func isPolyglotFrameworkOrLibraryEntrypoint(relSlash, lang string, src []byte, pidx *polyglotTopologyIndex) bool {
+	if pidx == nil {
+		return false
+	}
 	lower := strings.ToLower(relSlash)
 	switch lang {
 	case "python":
@@ -355,6 +365,8 @@ func isPolyglotFrameworkOrLibraryEntrypoint(relSlash, lang string, src []byte, p
 		return springAnnotRe.Match(src)
 	case "csharp":
 		return isCSharpLibraryFile(relSlash, pidx)
+	case "blood":
+		return physast.IsBloodEntrypoint(relSlash, pidx.blood)
 	case "c", "cpp":
 		ext := strings.ToLower(path.Ext(lower))
 		return (ext == ".h" || ext == ".hpp") && (strings.HasPrefix(lower, "include/") || strings.Contains(lower, "/include/"))

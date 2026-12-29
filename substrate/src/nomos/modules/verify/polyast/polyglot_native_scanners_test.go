@@ -56,3 +56,49 @@ func TestPolyglotNativeScanners_KotlinExprBodyAndCppHeaderDefs(t *testing.T) {
 		t.Fatalf("expected parenthesized 1-line Ruby body non-empty and empty/NotImplementedError stubs flagged, got %+v", rbMetrics)
 	}
 }
+
+// @verifies TC-POLY-009
+func TestPolyglotNativeScanners_BloodAndRattleContractsAndRawStrings(t *testing.T) {
+	bloodSrc := []byte(`/// Handles stdout
+priv fn write_out(msg: str) -> u8
+  needs { std.sys.Stdio }
+  fails { IoError }
+{
+  let ch = '\u{000a}'
+  if msg.len > 0 && ch != '\0' {
+    return 0u8
+  }
+  fail IoError { msg: "empty" }
+}
+pkg fn empty_blood(x: u8) -> u8 needs { std.sys.Clock } {}
+`)
+	bMetrics, bErr := scanBlood("apps/bawk/main.blood", bloodSrc)
+	if bErr != nil || len(bMetrics) != 2 {
+		t.Fatalf("scanBlood failed: err=%v metrics=%+v", bErr, bMetrics)
+	}
+	if bMetrics[0].Name != "write_out" || !bMetrics[0].Documented || bMetrics[0].EmptyBlock || bMetrics[0].Complexity < 3 {
+		t.Fatalf("expected write_out contract skipped to real body, got %+v", bMetrics[0])
+	}
+	if bMetrics[1].Name != "empty_blood" || !bMetrics[1].EmptyBlock {
+		t.Fatalf("expected empty_blood flagged as empty stub, got %+v", bMetrics[1])
+	}
+
+	rattleSrc := []byte("/// Max of two bytes\npub fn max(x: u8, y: u8) -> u8\n  requires { x <= 255 }\n  ensures { result == x || result == y }\n{\n  let raw = r#\"unbalanced { \" quote\"#;\n  if x < y { y } else { x }\n}\ntrait Bounded {\n  fn limit(&self) -> u8 ensures { result > 0 };\n}\n#[ignore]\nfn skipped_rt() { let s = br\"{\"; }\n")
+	rMetrics, rErr := scanRattle("src/lib.rt", rattleSrc)
+	if rErr != nil || len(rMetrics) != 2 {
+		t.Fatalf("scanRattle failed: err=%v metrics=%+v", rErr, rMetrics)
+	}
+	if rMetrics[0].Name != "max" || !rMetrics[0].Documented || rMetrics[0].EmptyBlock || rMetrics[0].LOC < 4 {
+		t.Fatalf("expected rattle max contract skipped to real body, got %+v", rMetrics[0])
+	}
+	if skips := DetectSkippedTests("rattle", rattleSrc); len(skips) != 1 {
+		t.Fatalf("expected 1 #[ignore] skipped rattle test, got %+v", skips)
+	}
+	if err := ValidateBraceSyntax("rattle", "src/lib.rt", rattleSrc); err != nil {
+		t.Fatalf("expected raw string braces ignored in ValidateBraceSyntax, got %v", err)
+	}
+	namedRt := []byte("pub fn sys_op(x: u8) -> u8\n  requires path { true }\n  panics_only_if { false }\n  ensures io { result == x }\n{\n  if x > 0 { x } else { 0 }\n}\n")
+	if nm, nErr := scanRattle("src/linux.rt", namedRt); nErr != nil || len(nm) != 1 || nm[0].EmptyBlock || nm[0].Complexity < 2 {
+		t.Fatalf("expected named Rattle contract clauses skipped to real body, got err=%v metrics=%+v", nErr, nm)
+	}
+}

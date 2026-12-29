@@ -15,11 +15,11 @@ var (
 	rbStructNewRe   = regexp.MustCompile(`^\s*([A-Z][A-Za-z0-9_]*)\s*=\s*Struct\.new\s*\(([^)]+)\)`)
 	rbAttrFieldRe   = regexp.MustCompile(`^\s*attr_(?:accessor|reader|writer)\s+(.+)`)
 	rbIvarAssignRe  = regexp.MustCompile(`^\s*@([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(nil|false|true)\b`)
-	braceTypeDeclRe = regexp.MustCompile(`(?m)^\s*(?:export\s+)?(?:public|private|protected|internal|pub(?:\([^)]*\))?|sealed|abstract|final|data|readonly|static|\s)*\b(?:struct|class|interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)\b|^\s*(?:export\s+)?type\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{`)
-	braceFieldRe    = regexp.MustCompile(`^\s*(?:pub(?:\([^)]*\))?\s+|public\s+|private\s+|protected\s+|readonly\s+|var\s+|val\s+|let\s+|const\s+|final\s+)*([A-Za-z_$][A-Za-z0-9_$]*)\s*(\??)\s*:\s*([^;,{=]+)`)
+	braceTypeDeclRe = regexp.MustCompile(`(?m)^\s*(?:export\s+)?(?:public|private|protected|internal|priv|pkg|pub(?:\([^)]*\))?|sealed|abstract|final|data|readonly|static|\s)*\b(?:struct|class|interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)\b|^\s*(?:export\s+)?type\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{`)
+	braceFieldRe    = regexp.MustCompile(`^\s*(?:pub(?:\([^)]*\))?\s+|priv\s+|pkg\s+|public\s+|private\s+|protected\s+|readonly\s+|var\s+|val\s+|let\s+|const\s+|final\s+)*([A-Za-z_$][A-Za-z0-9_$]*)\s*(\??)\s*:\s*([^;,{=]+)`)
 	cStyleFieldRe   = regexp.MustCompile(`^\s*(?:public\s+|private\s+|protected\s+|internal\s+|readonly\s+|final\s+|volatile\s+)*([A-Za-z_][A-Za-z0-9_<>,\.\?\*\s\[\]]+?)\s+\$?([A-Za-z_][A-Za-z0-9_]*)\s*(?:=|;|,|\))`)
 	recordParamRe   = regexp.MustCompile(`\b(?:record|data\s+class)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)`)
-	cStyleLangs     = map[string]bool{langPHP: true, langJava: true, langCSharp: true, "c": true, "cpp": true}
+	cStyleLangs     = makePolyWordSet("php java csharp c cpp")
 )
 
 // StripSourceForPhysics strips language comments and string literals while preserving exact line numbers.
@@ -30,7 +30,7 @@ func StripSourceForPhysics(lang, src string) string {
 	if lang == langPython || lang == langRuby {
 		return stripHashLangLiterals(src)
 	}
-	return StripCLikeLiterals(src, lang != langRust)
+	return StripCLikeLiterals(src, !isRustLikeCharLang(lang))
 }
 
 func maskSvelteToScriptOnly(src string) string {
@@ -94,7 +94,7 @@ func IsPhysicsTestFile(rel string) bool {
 	if strings.Contains(slash, "/tests/") || strings.Contains(slash, "/__tests__/") || strings.Contains(slash, "/testdata/") {
 		return true
 	}
-	for _, suf := range []string{"_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.js", ".spec.js", "_test.py", "_test.rs", "_spec.rb", "test.java", "tests.cs", "test.cs", "test.php", "test.kt"} {
+	for _, suf := range []string{"_test.go", ".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.js", ".spec.js", "_test.py", "_test.rs", "_test.rt", "_tests.rt", "_test.blood", "_tests.blood", "_spec.rb", "test.java", "tests.cs", "test.cs", "test.php", "test.kt"} {
 		if strings.HasSuffix(base, suf) {
 			return true
 		}
@@ -112,18 +112,12 @@ func SortedSourceKeys(sources map[string][]byte) []string {
 	return keys
 }
 
-func countLeadingIndent(line string) int {
-	n := 0
-	for _, ch := range line {
-		if ch == ' ' {
-			n++
-		} else if ch == '\t' {
-			n += 4
-		} else {
-			break
-		}
+func makePolyWordSet(words string) map[string]bool {
+	set := make(map[string]bool)
+	for _, w := range strings.Fields(words) {
+		set[w] = true
 	}
-	return n
+	return set
 }
 
 func splitQualifiedCallee(callee string) (string, string) {
@@ -198,7 +192,7 @@ func scanPythonClassBody(rel, name string, lineNo, baseIndent int, rest []string
 		if trimmed == "" {
 			continue
 		}
-		if countLeadingIndent(raw) <= baseIndent {
+		if CountIndent(raw) <= baseIndent {
 			break
 		}
 		if f, ok := parsePythonFieldLine(trimmed, seen); ok {
@@ -232,7 +226,7 @@ func extractRubyClassRecords(rel, cleaned string) []recordSchema {
 			continue
 		}
 		if cm := rbClassDeclRe.FindStringSubmatch(lines[i]); len(cm) == 2 {
-			baseIndent := countLeadingIndent(lines[i])
+			baseIndent := CountIndent(lines[i])
 			records = append(records, scanRubyClassBody(rel, cm[1], i+1, baseIndent, lines[i+1:]))
 		}
 	}
@@ -254,7 +248,7 @@ func scanRubyClassBody(rel, name string, lineNo, baseIndent int, rest []string) 
 	seen := make(map[string]bool)
 	for _, raw := range rest {
 		t := strings.TrimSpace(raw)
-		if t == "end" && countLeadingIndent(raw) <= baseIndent {
+		if t == "end" && CountIndent(raw) <= baseIndent {
 			break
 		}
 		appendRubyFieldLine(t, seen, &rec)

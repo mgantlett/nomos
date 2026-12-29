@@ -10,7 +10,7 @@ import (
 var generatedFileSuffixes = []string{
 	".gen.ts", ".gen.tsx", ".gen.js", ".gen.mjs", ".gen.cjs",
 	".gen.go", ".gen.rs", ".generated.ts", ".generated.tsx", ".generated.js",
-	".pb.go", "_pb2.py", "_pb2_grpc.py", ".g.dart", ".designer.cs", ".g.cs",
+	".pb.go", "_pb2.py", "_pb2_grpc.py", ".g.dart", ".designer.cs", ".g.cs", ".core.antt",
 }
 
 var auxiliaryNonProdFileSuffixes = []string{
@@ -182,7 +182,7 @@ func IsAuxiliaryNonProdFile(relSlash string) bool {
 			}
 		}
 	}
-	return lowerBase == "test.c" || lowerBase == "test.cpp"
+	return lowerBase == "test.c" || lowerBase == "test.cpp" || lowerBase == "package.blood" || lowerBase == "workspace.blood"
 }
 
 // HasVendoredAssetPath reports whether relSlash resides inside a vendored third-party UI library path.
@@ -212,4 +212,21 @@ func HasVendoredAssetHeader(data []byte) bool {
 	return strings.Contains(lower, "/*! jquery") ||
 		strings.Contains(lower, "jquery ui - v") ||
 		strings.Contains(lower, "dual licensed under the mit or gpl")
+}
+
+// ModuleEcosystemForLanguage maps a polyglot language identifier to its shared module-resolution ecosystem.
+func ModuleEcosystemForLanguage(lang string) string {
+	if lang == langTypeScript || lang == langJavaScript || lang == "svelte" {
+		return "web"
+	}
+	if lang == "c" || lang == langCPP {
+		return "c_cpp"
+	}
+	if lang == "rattle" {
+		return "rust"
+	}
+	if lang == "java" || lang == "kotlin" {
+		return "jvm"
+	}
+	return lang
 }

@@ -48,26 +48,8 @@ func skipNonCodeToken(src string, j int) (int, bool) {
 	case '`':
 		return advanceUntilTemplateClose(src, j), true
 	case '/':
-		return skipSlashCommentToken(src, j)
-	}
-	return j, false
-}
-
-func skipSlashCommentToken(src string, j int) (int, bool) {
-	if j+1 >= len(src) {
-		return j, false
-	}
-	if src[j+1] == '/' {
-		if nl := strings.IndexByte(src[j+2:], '\n'); nl >= 0 {
-			return j + 2 + nl, true
-		}
-		return len(src), true
-	}
-	if src[j+1] == '*' {
-		if end := strings.Index(src[j+2:], "*/"); end >= 0 {
-			return j + 3 + end, true
-		}
-		return len(src), true
+		var discard strings.Builder
+		return skipCLikeComment(src, j, &discard)
 	}
 	return j, false
 }
@@ -91,24 +73,25 @@ func hasSignatureTerminatorAfterParams(header string) bool {
 	if openIdx < 0 {
 		return strings.Contains(header, "{") || strings.Contains(header, "=>")
 	}
-	depth := 0
-	for i := openIdx; i < len(header); i++ {
-		if header[i] == '(' {
-			depth++
-		} else if header[i] == ')' {
-			depth--
-			if depth == 0 {
-				tail := header[i+1:]
-				return strings.Contains(tail, "{") || strings.Contains(tail, "=>") || strings.Contains(tail, ":")
-			}
-		}
+	_, closeIdx, ok := ExtractBalancedParenSpan(header, openIdx)
+	if !ok {
+		return false
 	}
-	return false
+	tail := header[closeIdx+1:]
+	return strings.Contains(tail, "{") || strings.Contains(tail, "=>") || strings.Contains(tail, ":")
 }
 
 // extractOrigBodySlice extracts original source strictly inside the function's own { ... } body,
 // skipping parameter defaults like options = {} and return-type object literals.
 func extractOrigBodySlice(origLines []string, startIdx, endIdx int, isTS bool) []string {
+	return extractOrigBodySliceForLang(origLines, startIdx, endIdx, isTS, false)
+}
+
+func extractOrigBodySliceForLang(
+	origLines []string,
+	startIdx, endIdx int,
+	isTS, skipContracts bool,
+) []string {
 	if startIdx < 0 || endIdx < startIdx || endIdx >= len(origLines) {
 		return nil
 	}
@@ -120,7 +103,7 @@ func extractOrigBodySlice(origLines []string, startIdx, endIdx int, isTS bool) [
 		pos, isExpr, found = findTSBodyStart(cLines, 0)
 		found = found && !isExpr
 	} else {
-		pos, found = findBraceBodyStart(cLines, 0)
+		pos, found = findBraceBodyStart(cLines, 0, skipContracts)
 	}
 	if !found || pos.line >= endIdx-startIdx+1 {
 		return origLines[startIdx : endIdx+1]

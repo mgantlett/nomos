@@ -109,6 +109,10 @@ func IsTestSourceFile(rel string) bool {
 		strings.HasSuffix(base, astdebt.SuffixPyTest) ||
 		lowerBase == "tests.rs" ||
 		strings.HasSuffix(lowerBase, "_tests.rs") ||
+		strings.HasSuffix(lowerBase, "_test.blood") ||
+		strings.HasSuffix(lowerBase, "_tests.blood") ||
+		strings.HasSuffix(lowerBase, "_test.rt") ||
+		strings.HasSuffix(lowerBase, "_tests.rt") ||
 		vscope.IsRubyTestFile(base) ||
 		vscope.IsJSTestOrDeclFile(base) ||
 		vscope.IsNativeTestFile(base)

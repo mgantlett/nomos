@@ -63,11 +63,11 @@ var lifecyclePoleTokens = map[string]string{
 }
 
 var (
-	statusTokens       = map[string]bool{"status": true, "phase": true, "state": true}
-	discriminantTokens = map[string]bool{"kind": true, "tag": true, "variant": true, "outcome": true, "discriminant": true, "type": true}
-	errorFieldTokens   = map[string]bool{"err": true, "error": true, "failure": true, "exception": true, "fault": true}
-	resultFieldTokens  = map[string]bool{"result": true, "data": true, "payload": true, "response": true, "output": true, "value": true, "body": true}
-	transientTokens    = map[string]bool{"retry": true, "fallback": true, "partial": true, "redirect": true, "cached": true, "pending": true}
+	statusTokens       = makePolyWordSet("status phase state")
+	discriminantTokens = makePolyWordSet("kind tag variant outcome discriminant type")
+	errorFieldTokens   = makePolyWordSet("err error failure exception fault")
+	resultFieldTokens  = makePolyWordSet("result data payload response output value body")
+	transientTokens    = makePolyWordSet("retry fallback partial redirect cached pending")
 )
 
 // ScanCorpusStateEntropy detects mutually-exclusive lifecycle boolean clusters and nullable outcome soup across 12 languages (@intent polyglot_ast_gate_spec.md #StateEntropyFinding).

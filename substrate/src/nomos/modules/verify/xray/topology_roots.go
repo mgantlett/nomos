@@ -30,7 +30,14 @@ var (
 		"__main__.py": true, "main.py": true, "app.py": true, "cli.py": true,
 		"manage.py": true, "wsgi.py": true, "asgi.py": true, "setup.py": true,
 	}
-	rustEntryBases   = map[string]bool{"main.rs": true, "lib.rs": true, "build.rs": true}
+	rustEntryBases = map[string]bool{
+		"main.rs":  true,
+		"lib.rs":   true,
+		"build.rs": true,
+		"main.rt":  true,
+		"lib.rt":   true,
+		"build.rt": true,
+	}
 	webHookBases     = map[string]bool{"service-worker.ts": true, "service-worker.js": true, "middleware.ts": true}
 	jsModuleSyntaxRe = regexp.MustCompile(`(?m)^\s*(?:import|export)\b|\b(?:module\.exports|exports\.[A-Za-z_$]|require\s*\(|define\s*\()`)
 )
@@ -52,13 +59,10 @@ func buildTopologyGraphState(in topologyBuildInput) *topologyGraphState {
 }
 
 func buildTopologyIndexes(in topologyBuildInput) ([]string, *topologyIndexMaps) {
-	files := make([]string, 0, len(in.nonTestSources))
-	fileSet := make(map[string]bool, len(in.nonTestSources))
-	dirToFiles := make(map[string][]string)
-	stemIndex := make(map[string][]string)
+	files, fileSet := make([]string, 0, len(in.nonTestSources)), make(map[string]bool, len(in.nonTestSources))
+	dirToFiles, stemIndex := make(map[string][]string), make(map[string][]string)
 	for rel := range in.nonTestSources {
-		files = append(files, rel)
-		fileSet[rel] = true
+		files, fileSet[rel] = append(files, rel), true
 		d := path.Dir(rel)
 		dirToFiles[d] = append(dirToFiles[d], rel)
 		stem := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
@@ -81,8 +85,7 @@ func buildTopologyIndexes(in topologyBuildInput) ([]string, *topologyIndexMaps) 
 }
 
 func computeGraphDegrees(files []string, adj map[string][]string) (map[string]int, map[string]int) {
-	inDeg := make(map[string]int, len(files))
-	outDeg := make(map[string]int, len(files))
+	inDeg, outDeg := make(map[string]int, len(files)), make(map[string]int, len(files))
 	for _, u := range files {
 		outDeg[u] = len(adj[u])
 		for _, v := range adj[u] {
@@ -93,11 +96,8 @@ func computeGraphDegrees(files []string, adj map[string][]string) (map[string]in
 }
 
 func discoverProductionRoots(
-	in topologyBuildInput,
-	files []string,
-	idx *topologyIndexMaps,
-	inDeg map[string]int,
-	manifestRoots map[string]bool,
+	in topologyBuildInput, files []string, idx *topologyIndexMaps,
+	inDeg map[string]int, manifestRoots map[string]bool,
 ) []string {
 	explicitByEco := make(map[string][]string)
 	filesByEco := make(map[string][]string)
@@ -115,10 +115,8 @@ func discoverProductionRoots(
 	}
 	for eco, ecoFiles := range filesByEco {
 		if len(explicitByEco[eco]) > 0 {
-			if eco == "go" {
-				if anchor := idx.goAnchor["."]; anchor != "" && inDeg[anchor] == 0 {
-					rootSet[anchor] = true
-				}
+			if anchor := idx.goAnchor["."]; eco == "go" && anchor != "" && inDeg[anchor] == 0 {
+				rootSet[anchor] = true
 			}
 			continue
 		}
@@ -140,16 +138,7 @@ func isToolingConfigRoot(relSlash string) bool {
 }
 
 func moduleEcosystemForLanguage(lang string) string {
-	switch lang {
-	case "typescript", "javascript", "svelte":
-		return "web"
-	case "c", "cpp":
-		return "c_cpp"
-	case "java", "kotlin":
-		return "jvm"
-	default:
-		return lang
-	}
+	return workspace.ModuleEcosystemForLanguage(lang)
 }
 
 func selectPureLibraryRoots(lang string, langFiles []string, inDeg map[string]int) []string {
@@ -234,7 +223,7 @@ func matchesLanguageEntrypointRule(relSlash, lang string, src []byte) bool {
 		return lang == "javascript" && !jsModuleSyntaxRe.Match(src)
 	case "python":
 		return pyEntryBases[lowerBase] || (lowerBase == "__init__.py" && strings.Count(relSlash, "/") <= 2)
-	case "rust":
+	case "rust", "rattle":
 		return rustEntryBases[lowerBase]
 	default:
 		return stem == "main" || stem == "program" || cMainFuncRe.Match(src)
@@ -272,11 +261,15 @@ func computeTestSuiteReachability(in topologyBuildInput, idx *topologyIndexMaps,
 }
 
 func seedSingleTestReachability(absRoot, testRel string, idx *topologyIndexMaps, enqueue func(string)) {
+	ext := ""
 	if strings.HasSuffix(testRel, "_test.go") {
-		for _, sib := range idx.dirToFiles[path.Dir(testRel)] {
-			if strings.HasSuffix(sib, ".go") {
-				enqueue(sib)
-			}
+		ext = ".go"
+	} else if strings.HasSuffix(testRel, "_test.blood") || strings.HasSuffix(testRel, "_tests.blood") {
+		ext = ".blood"
+	}
+	for _, sib := range idx.dirToFiles[path.Dir(testRel)] {
+		if ext != "" && strings.HasSuffix(sib, ext) {
+			enqueue(sib)
 		}
 	}
 	full := filepath.Join(absRoot, filepath.FromSlash(testRel))
@@ -327,10 +320,9 @@ func isCSharpLibraryFile(relSlash string, pidx *polyglotTopologyIndex) bool {
 
 func pkgHasAnyDep(parsed rawPackageJSON, names ...string) bool {
 	for _, n := range names {
-		if _, ok := parsed.Dependencies[n]; ok {
-			return true
-		}
-		if _, ok := parsed.DevDependencies[n]; ok {
+		_, d := parsed.Dependencies[n]
+		_, dd := parsed.DevDependencies[n]
+		if d || dd {
 			return true
 		}
 	}
@@ -360,13 +352,9 @@ func markFrameworkDepEntrypoints(relDir string, parsed rawPackageJSON, fileSet, 
 }
 
 func matchesFrameworkRoute(lo string, isNext, isRemix, isNitro bool) bool {
-	if isNext && isNextRouteFile(lo) {
-		return true
-	}
-	if isRemix && hasAnyPathPrefix(lo, "app/routes/", "app/root.", "app/entry.", "prisma/seed.") {
-		return true
-	}
-	return isNitro && hasAnyPathPrefix(lo, "src/presets/", "src/runtime/", "server/", "pages/", "plugins/", "middleware/")
+	return (isNext && isNextRouteFile(lo)) ||
+		(isRemix && hasAnyPathPrefix(lo, "app/routes/", "app/root.", "app/entry.", "prisma/seed.")) ||
+		(isNitro && hasAnyPathPrefix(lo, "src/presets/", "src/runtime/", "server/", "pages/", "plugins/", "middleware/"))
 }
 
 func hasAnyPathPrefix(s string, prefixes ...string) bool {

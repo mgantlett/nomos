@@ -44,7 +44,7 @@ func extractManagedExportedSymbols(lang string, content []byte) []string {
 	}
 	addRegexSubmatches(seen, typeRe, cleaned)
 	lines := strings.Split(cleaned, "\n")
-	for _, sp := range collectBraceFuncSpans(lines, methodRe) {
+	for _, sp := range collectBraceFuncSpans(lines, methodRe, lang) {
 		hdr := strings.Join(lines[sp.startIdx:sp.headerEnd+1], " ")
 		if slices.Contains(identWordRe.FindAllString(hdr, -1), "public") && !tsControlKeywords[sp.name] {
 			seen[sp.name] = true
@@ -102,7 +102,7 @@ func extractRegexExportedSymbols(lang string, content []byte) []string {
 	case "typescript", "javascript", "svelte":
 		cleaned = StripCLikeLiterals(cleaned, true)
 		re = tsExportSymbolRe
-	case "rust":
+	case "rust", "rattle", "blood":
 		cleaned = StripCLikeLiterals(cleaned, false)
 		re = rustExportSymbolRe
 	case "python":
@@ -219,18 +219,16 @@ func referencesAnyParam(expr string, params []string) bool {
 	return slices.ContainsFunc(params, func(p string) bool { return slices.Contains(toks, p) })
 }
 
+var constantStubLiterals = makePolyWordSet("null true false 0 0L 0l 0.0 0.0f 0f 0d -1 default Optional.empty() Collections.emptyList() Collections.emptyMap() Collections.emptySet() List.of() Map.of() Set.of() Task.FromResult(0)")
+
 func isConstantStubReturnExpr(expr string) bool {
 	compact := strings.ReplaceAll(strings.TrimSpace(expr), " ", "")
-	switch compact {
-	case "null", "true", "false", "0", "0L", "0l", "0.0", "0.0f", "0f", "0d", "-1",
-		"default", "Optional.empty()", "Collections.emptyList()", "Collections.emptyMap()",
-		"Collections.emptySet()", "List.of()", "Map.of()", "Set.of()":
+	if constantStubLiterals[compact] {
 		return true
 	}
 	return (strings.HasPrefix(compact, "default(") && strings.HasSuffix(compact, ")")) ||
 		(strings.HasPrefix(compact, "Array.Empty<") && strings.HasSuffix(compact, ">()")) ||
 		strings.HasPrefix(compact, "Task.FromResult(null") ||
 		strings.HasPrefix(compact, "Task.FromResult(false") ||
-		strings.HasPrefix(compact, "Task.FromResult(true") ||
-		strings.HasPrefix(compact, "Task.FromResult(0)")
+		strings.HasPrefix(compact, "Task.FromResult(true")
 }

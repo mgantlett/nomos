@@ -16,7 +16,7 @@ var (
 	polyglotNumberLitRe = regexp.MustCompile(`\b\d+(?:\.\d+)?\b`)
 	polyglotSelfCallRe  = regexp.MustCompile(`\b(?:self|this)\.[A-Za-z_][A-Za-z0-9_]*\(`)
 	polyglotSpaceRe     = regexp.MustCompile(`\s+`)
-	polyglotCloneLangs  = makeWordSet("javascript typescript svelte python ruby rust c cpp java kotlin csharp php")
+	polyglotCloneLangs  = makeWordSet("javascript typescript svelte python ruby rust rattle blood c cpp java kotlin csharp php")
 	maxShingleCandsLang = 1500
 )
 

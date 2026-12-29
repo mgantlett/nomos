@@ -1,4 +1,4 @@
-// Package workspace provides canonical directory-ignore and 11-language source taxonomy predicates.
+// Package workspace provides canonical directory-ignore, 12-language core source taxonomy, and AI-native dialect predicates.
 package workspace
 
 import (
@@ -83,6 +83,8 @@ var extToLanguage = map[string]string{
 	".kt":     "kotlin",
 	".kts":    "kotlin",
 	".cs":     "csharp",
+	".blood":  "blood",
+	".rt":     "rattle",
 	".php":    langPHP,
 	".phtml":  langPHP,
 	".md":     "markdown",
@@ -96,9 +98,21 @@ var extToLanguage = map[string]string{
 }
 
 var codeLanguageSet = map[string]bool{
-	"go": true, langTypeScript: true, langJavaScript: true, "svelte": true, "python": true,
-	"ruby": true, "rust": true, "c": true, langCPP: true,
-	"java": true, "kotlin": true, "csharp": true, langPHP: true,
+	"go":           true,
+	langTypeScript: true,
+	langJavaScript: true,
+	"svelte":       true,
+	"python":       true,
+	"ruby":         true,
+	"rust":         true,
+	"rattle":       true,
+	"blood":        true,
+	"c":            true,
+	langCPP:        true,
+	"java":         true,
+	"kotlin":       true,
+	"csharp":       true,
+	langPHP:        true,
 }
 
 var unscannedCodeExtMap = map[string]string{
@@ -132,6 +146,7 @@ var testFileSuffixes = []string{
 	"test.java", "tests.java", "test.kt", "test.cs", "tests.cs", "specs.cs", "spec.cs",
 	"test.php", "tests.php",
 	"-test.c", "-test.cc", "-test.cpp", "_tests.c", "_tests.cc", "_tests.cpp",
+	"_test.blood", "_tests.blood", "_test.rt", "_tests.rt",
 }
 
 var jsConfigSuffixes = []string{
@@ -190,9 +205,13 @@ func UnscannedCodeExtLanguage(pathOrExt string) string {
 	return unscannedCodeExtMap[normalizeExt(pathOrExt)]
 }
 
-// IsCodeSourceExt reports whether pathOrExt resolves to one of the 11 code languages (excluding .d.ts declarations).
+// IsCodeSourceExt reports whether pathOrExt resolves to an executable code language (excluding .d.ts and Blood manifests).
 func IsCodeSourceExt(pathOrExt string) bool {
 	if IsTypeDeclarationFile(pathOrExt) {
+		return false
+	}
+	base := strings.ToLower(filepath.Base(pathOrExt))
+	if base == "package.blood" || base == "workspace.blood" {
 		return false
 	}
 	return codeLanguageSet[LanguageByExt(pathOrExt)]
@@ -223,9 +242,9 @@ func CImplementationExts() []string {
 func RelativeImportProbeSuffixes() []string {
 	return []string{
 		"", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".svelte",
-		".py", ".rs", ".rb", ".go", ".php", ".h", ".hpp", ".c", ".cpp", ".cc",
+		".py", ".rs", ".rt", ".blood", ".rb", ".go", ".php", ".h", ".hpp", ".c", ".cpp", ".cc",
 		"/index.ts", "/index.tsx", "/index.js", "/index.mjs", "/index.php", "/mod.ts",
-		"/__init__.py", "/mod.rs", "/lib.rs",
+		"/__init__.py", "/mod.rs", "/lib.rs", "/mod.rt", "/lib.rt", "/main.rt", "/main.blood", "/lib.blood",
 	}
 }
 

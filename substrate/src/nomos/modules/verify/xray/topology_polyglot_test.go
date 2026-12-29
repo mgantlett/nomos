@@ -45,3 +45,31 @@ func TestTopologyPolyglot_PythonRubyJVMCSharpAndCCppReachability(t *testing.T) {
 			rep.UnreachedFiles, rep.Topology.Dust)
 	}
 }
+
+// @verifies TC-POLY-009
+func TestTopologyPolyglot_BloodAndRattleReachabilityAndCoreAnttExclusion(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "blood-rattle")
+
+	// Blood package.blood + namespace + qualified reference
+	writePrecisionFile(t, root, "apps/hello/package.blood", "Package {\n  name: \"hello\"\n  entry: \"hello.main\"\n}\n")
+	writePrecisionFile(t, root, "apps/hello/main.blood", "namespace hello;\nfn main() {\n  std.io.print(\"hi\")\n}\n")
+	writePrecisionFile(t, root, "std/io/mod.blood", "namespace std.io;\npub fn print(s: str) { let _ = s }\n")
+	writePrecisionFile(t, root, "apps/hello/main_tests.blood", "namespace hello;\nfn test_ok() { assert true }\n")
+
+	// Rattle Bazel crate + mixed .rt/.rs mod resolution + .core.antt exclusion
+	writePrecisionFile(t, root, "crates/demo/BUILD.bazel", "rattle_library(\n  name = \"demo\",\n)\n")
+	writePrecisionFile(t, root, "crates/demo/src/lib.rt", "mod helper;\npub fn run(x: u8) -> u8 ensures { result >= x } { helper::inc(x) }\n")
+	writePrecisionFile(t, root, "crates/demo/src/helper.rs", "pub fn inc(x: u8) -> u8 { x + 1 }\n")
+	writePrecisionFile(t, root, "mathlib/nat-rec.core.antt", "def huge : Nat := 0\n")
+
+	rep, err := xray.ScanRepository(root, xray.DefaultScanOptions())
+	if err != nil {
+		t.Fatalf("ScanRepository failed: %v", err)
+	}
+	if rep.Languages["blood"] != 3 || rep.Languages["rattle"] != 1 || rep.Languages["rust"] != 1 {
+		t.Fatalf("unexpected blood/rattle/rust counts: %+v", rep.Languages)
+	}
+	if rep.UnreachedFiles != 0 {
+		t.Fatalf("expected 0 unreached files, got %d dust=%+v", rep.UnreachedFiles, rep.Topology.Dust)
+	}
+}

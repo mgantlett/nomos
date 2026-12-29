@@ -18,14 +18,19 @@ var (
 
 func isRustDirRootFile(rel string) bool {
 	base := strings.ToLower(path.Base(rel))
-	return base == "main.rs" || base == "lib.rs" || base == "mod.rs" || base == "build.rs"
+	return base == "main.rs" || base == "lib.rs" || base == "mod.rs" || base == "build.rs" ||
+		base == "main.rt" || base == "lib.rt" || base == "mod.rt" || base == "build.rt"
 }
 
-// AppendRustModImports extracts relative Rust mod, #[path], and include! targets from src.
+func trimRustOrRattleExt(base string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(base, ".rs"), ".rt")
+}
+
+// AppendRustModImports extracts relative Rust/Rattle mod, #[path], and include! targets from src.
 func AppendRustModImports(rel string, imports []string, src []byte) []string {
 	text := string(src)
 	isRoot := isRustDirRootFile(rel)
-	stem := strings.TrimSuffix(path.Base(rel), ".rs")
+	stem := trimRustOrRattleExt(path.Base(rel))
 	for _, m := range rustModDeclRe.FindAllStringSubmatch(text, -1) {
 		if len(m) < 2 {
 			continue
@@ -57,11 +62,12 @@ func appendRustPathAndIncludeImports(imports []string, text string, isRoot bool,
 	return imports
 }
 
-// IndexCargoWorkspaceCrates maps Cargo workspace crate names to their source directory.
+// IndexCargoWorkspaceCrates maps Cargo and Rattle Bazel workspace crate names to their source directory.
 func IndexCargoWorkspaceCrates(absRoot string, files []string) map[string]string {
 	crates := make(map[string]string)
 	for _, f := range files {
-		if path.Base(f) != "lib.rs" && path.Base(f) != "main.rs" {
+		base := path.Base(f)
+		if base != "lib.rs" && base != "main.rs" && base != "lib.rt" && base != "main.rt" {
 			continue
 		}
 		srcDir := path.Dir(f)
@@ -70,6 +76,9 @@ func IndexCargoWorkspaceCrates(absRoot string, files []string) map[string]string
 			crateRoot = path.Dir(srcDir)
 		}
 		name := readCargoCrateName(filepath.Join(absRoot, filepath.FromSlash(crateRoot), "Cargo.toml"))
+		if name == "" && strings.HasSuffix(base, ".rt") {
+			name = readBazelRattleCrateName(filepath.Join(absRoot, filepath.FromSlash(crateRoot), "BUILD.bazel"))
+		}
 		if name == "" && crateRoot != "." && crateRoot != "" {
 			name = path.Base(crateRoot)
 		}
@@ -79,6 +88,31 @@ func IndexCargoWorkspaceCrates(absRoot string, files []string) map[string]string
 		}
 	}
 	return crates
+}
+
+func readBazelRattleCrateName(bazelPath string) string {
+	raw, err := os.ReadFile(bazelPath)
+	if err != nil {
+		return ""
+	}
+	inRule := false
+	for _, line := range strings.Split(string(raw), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "rattle_library(") || strings.HasPrefix(trimmed, "rattle_binary(") {
+			inRule = true
+			continue
+		}
+		if inRule && strings.HasPrefix(trimmed, ")") {
+			inRule = false
+			continue
+		}
+		if inRule {
+			if m := cargoPackageNameRe.FindStringSubmatch(trimmed); len(m) > 1 {
+				return m[1]
+			}
+		}
+	}
+	return ""
 }
 
 func readCargoCrateName(tomlPath string) string {
@@ -103,11 +137,11 @@ func readCargoCrateName(tomlPath string) string {
 	return ""
 }
 
-// ResolveRustUseCandidates resolves a Rust use path against the current crate and workspace crate map.
+// ResolveRustUseCandidates resolves a Rust/Rattle use path against the current crate and workspace crate map.
 func ResolveRustUseCandidates(relFile, trimmed, srcPre string, cargoCrates map[string]string) []string {
 	relDir := path.Dir(relFile)
 	isRoot := isRustDirRootFile(relFile)
-	stem := strings.TrimSuffix(path.Base(relFile), ".rs")
+	stem := trimRustOrRattleExt(path.Base(relFile))
 	if strings.HasPrefix(trimmed, "super::") {
 		return resolveRustSuperCandidates(relDir, isRoot, trimmed)
 	}
@@ -131,7 +165,7 @@ func ResolveRustUseCandidates(relFile, trimmed, srcPre string, cargoCrates map[s
 		return nil
 	}
 	if crateSrc, ok := cargoCrates[segs[0]]; ok {
-		out := []string{path.Join(crateSrc, "lib.rs")}
+		out := []string{path.Join(crateSrc, "lib.rs"), path.Join(crateSrc, "lib.rt")}
 		if len(segs) > 1 {
 			out = append(expandRustPrefixes(crateSrc, segs[1:]), out...)
 		}

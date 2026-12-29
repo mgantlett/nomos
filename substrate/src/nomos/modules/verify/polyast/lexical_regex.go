@@ -281,3 +281,60 @@ func isLifetimeApostrophe(s string, i int) bool {
 func isIdentContByte(b byte) bool {
 	return isRegexFlagByte(b) || (b >= '0' && b <= '9') || b == '_' || b == '$'
 }
+
+func skipRustRawStringSpan(src string, i int, out *strings.Builder) (int, bool) {
+	p := i
+	if src[p] == 'b' && p+1 < len(src) && src[p+1] == 'r' {
+		p++
+	}
+	if src[p] != 'r' {
+		return i, false
+	}
+	start, closeSeq, ok := matchRustRawStringHeader(src, p)
+	if !ok {
+		return i, false
+	}
+	end := strings.Index(src[start:], closeSeq)
+	if end < 0 {
+		out.WriteString(strings.Repeat("\n", strings.Count(src[start:], "\n")))
+		return len(src), true
+	}
+	out.WriteString(strings.Repeat("\n", strings.Count(src[start:start+end], "\n")))
+	return start + end + len(closeSeq) - 1, true
+}
+
+func matchRustRawStringHeader(src string, p int) (int, string, bool) {
+	h := 0
+	for p+1+h < len(src) && src[p+1+h] == '#' {
+		h++
+	}
+	if p+1+h >= len(src) || src[p+1+h] != '"' {
+		return 0, "", false
+	}
+	return p + 2 + h, `"` + strings.Repeat("#", h), true
+}
+
+func skipRustCharLiteral(src string, i int) (int, bool) {
+	if i+2 < len(src) && src[i+1] != '\\' && src[i+2] == '\'' {
+		return i + 2, true
+	}
+	if i+1 >= len(src) || src[i+1] != '\\' {
+		return i, false
+	}
+	return skipRustEscapedChar(src, i)
+}
+
+func skipRustEscapedChar(src string, i int) (int, bool) {
+	if i+3 < len(src) && src[i+3] == '\'' {
+		return i + 3, true
+	}
+	if i+4 < len(src) && src[i+2] == 'x' && src[i+4] == '\'' {
+		return i + 4, true
+	}
+	if i+4 < len(src) && src[i+2] == 'u' && src[i+3] == '{' {
+		if end := strings.IndexByte(src[i+4:], '}'); end >= 0 && i+5+end < len(src) && src[i+5+end] == '\'' {
+			return i + 5 + end, true
+		}
+	}
+	return i, false
+}

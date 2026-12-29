@@ -22,7 +22,7 @@ var (
 	polyBranchRe      = regexp.MustCompile(`\b(?:if|elif|elsif|for|while|loop|switch|match|catch|except|rescue|case)\b`)
 	polyElseRe        = regexp.MustCompile(`\belse\b`)
 	polyLogicalOpRe   = regexp.MustCompile(`&&|\|\||\band\b|\bor\b`)
-	polyExitRe        = regexp.MustCompile(`\b(?:return|throw|raise)\b|panic!\s*\(`)
+	polyExitRe        = regexp.MustCompile(`\b(?:return|throw|raise|fail)\b|panic!\s*\(`)
 	polySimpleCallRe  = regexp.MustCompile(`^(?:return\s+)?(?:await\s+)?[A-Za-z_][A-Za-z0-9_.]*\s*\(([^()]*)\)\s*;?$`)
 	polyTransformOpRe = regexp.MustCompile(`[+\-*/%!=<>|&?^~]|=>|lambda\b`)
 )
@@ -49,9 +49,7 @@ func walkGoCognitiveAndExits(stmts []ast.Stmt, depth int) (int, int, int) {
 		c, m, e := walkGoStmtMetrics(st, depth)
 		cog += c
 		exits += e
-		if m > maxNest {
-			maxNest = m
-		}
+		maxNest = max(maxNest, m)
 	}
 	return cog, maxNest, exits
 }
@@ -62,10 +60,10 @@ func walkGoStmtMetrics(st ast.Stmt, depth int) (int, int, int) {
 		return walkGoIfMetrics(s, depth)
 	case *ast.ForStmt:
 		c, m, e := walkGoCognitiveAndExits(s.Body.List, depth+1)
-		return 1 + depth + countGoLogicalOps(s.Cond) + c, maxInt(depth+1, m), e
+		return 1 + depth + countGoLogicalOps(s.Cond) + c, max(depth+1, m), e
 	case *ast.RangeStmt:
 		c, m, e := walkGoCognitiveAndExits(s.Body.List, depth+1)
-		return 1 + depth + c, maxInt(depth+1, m), e
+		return 1 + depth + c, max(depth+1, m), e
 	case *ast.SwitchStmt:
 		return walkGoSwitchMetrics(s.Body, depth)
 	case *ast.TypeSwitchStmt:
@@ -90,13 +88,13 @@ func walkGoIfMetrics(s *ast.IfStmt, depth int) (int, int, int) {
 	cog := 1 + depth + countGoLogicalOps(s.Cond)
 	c1, m1, e1 := walkGoCognitiveAndExits(s.Body.List, depth+1)
 	cog += c1
-	maxNest := maxInt(depth+1, m1)
+	maxNest := max(depth+1, m1)
 	exits := e1
 	if s.Else != nil {
 		cog++
 		c2, m2, e2 := walkGoStmtMetrics(s.Else, depth)
 		cog += c2
-		maxNest = maxInt(maxNest, m2)
+		maxNest = max(maxNest, m2)
 		exits += e2
 	}
 	return cog, maxNest, exits
@@ -117,7 +115,7 @@ func walkGoSwitchMetrics(body *ast.BlockStmt, depth int) (int, int, int) {
 		}
 		c, m, e := walkGoCognitiveAndExits(list, depth+1)
 		cog += c
-		maxNest = maxInt(maxNest, m)
+		maxNest = max(maxNest, m)
 		exits += e
 	}
 	return cog, maxNest, exits
@@ -273,7 +271,7 @@ func stepPolyglotLineMetrics(acc *deepFuncMetrics, trimmed string, depth int) {
 	logOps := len(polyLogicalOpRe.FindAllString(trimmed, -1))
 	if branches > 0 {
 		acc.Cognitive += branches*(1+depth) + logOps
-		acc.MaxNesting = maxInt(acc.MaxNesting, depth+1)
+		acc.MaxNesting = max(acc.MaxNesting, depth+1)
 		acc.NPath = mulCapped(acc.NPath, 2+logOps)
 	} else if polyElseRe.MatchString(trimmed) {
 		acc.Cognitive++
@@ -332,7 +330,7 @@ func isPolyglotExported(lang, name, header string) bool {
 	switch lang {
 	case "python", "ruby":
 		return !strings.HasPrefix(name, "_")
-	case langRust:
+	case langRust, langRattle, langBlood:
 		return strings.Contains(h, " pub ") || strings.Contains(h, " pub(")
 	case langTypeScript, "svelte":
 		return strings.Contains(h, " export ") || strings.Contains(h, " public ")
@@ -358,12 +356,7 @@ func extractPolyglotBodyStatements(lang string, bodyLines []string) []string {
 }
 
 func mulCapped(a, b int) int {
-	if a <= 0 {
-		a = 1
-	}
-	if b <= 0 {
-		b = 1
-	}
+	a, b = max(a, 1), max(b, 1)
 	if a > maxNPathCap/b {
 		return maxNPathCap
 	}
@@ -371,15 +364,5 @@ func mulCapped(a, b int) int {
 }
 
 func addCapped(a, b int) int {
-	if a+b > maxNPathCap {
-		return maxNPathCap
-	}
-	return a + b
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
+	return min(a+b, maxNPathCap)
 }

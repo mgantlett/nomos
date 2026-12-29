@@ -17,6 +17,8 @@ var langScannerMap = map[string]func(string, []byte) ([]FunctionMetric, error){
 	"python":     scanPython,
 	"ruby":       scanRuby,
 	"rust":       scanRust,
+	"rattle":     scanRattle,
+	"blood":      scanBlood,
 	"c":          scanC,
 	"cpp":        scanC,
 	"java":       scanJava,
@@ -206,9 +208,7 @@ func collectTSFuncSpans(cleanLines []string) ([]funcSpan, error) {
 	return spans, nil
 }
 
-var tsControlKeywords = map[string]bool{
-	"if": true, "for": true, "while": true, "switch": true, "catch": true, "with": true, "else": true,
-}
+var tsControlKeywords = makePolyWordSet("if for while switch catch with else")
 
 func matchTSFuncHeaderName(header string) string {
 	if mm := tsMemberFuncRegex.FindStringSubmatch(header); len(mm) > 0 {
@@ -275,16 +275,11 @@ func scanSvelte(filePath string, content []byte) ([]FunctionMetric, error) {
 
 func isTSEmptyBody(bodyLines []string) bool {
 	joined := strings.Join(bodyLines, " ")
-	firstBrace := strings.Index(joined, "{")
-	lastBrace := strings.LastIndex(joined, "}")
-	if firstBrace >= 0 && lastBrace > firstBrace {
-		inner := strings.TrimSpace(joined[firstBrace+1 : lastBrace])
-		lowerInner := strings.ToLower(inner)
-		if strings.HasPrefix(lowerInner, "throw new error") && strings.Contains(lowerInner, "not implemented") {
+	if first, last := strings.Index(joined, "{"), strings.LastIndex(joined, "}"); first >= 0 && last > first {
+		low := strings.ToLower(strings.TrimSpace(joined[first+1 : last]))
+		if strings.HasPrefix(low, "throw new error") && strings.Contains(low, "not implemented") {
 			return true
 		}
-		return inner == "" || inner == "return;" || inner == "return"
 	}
-	body := strings.TrimSpace(joined)
-	return body == "{}" || body == ""
+	return isBraceEmpty(bodyLines)
 }

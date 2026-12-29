@@ -235,7 +235,7 @@ func extractLexicalImportsByExt(ext, src string) []string {
 	switch workspace.LanguageByExt(ext) {
 	case "python":
 		return collectRegexCaptures(src, pyFromImportRe, pyBareImportRe)
-	case "rust":
+	case "rust", "rattle":
 		return collectRegexCaptures(src, rustUseRe)
 	case "java", "kotlin", "csharp":
 		return collectRegexCaptures(src, jvmDotImportRe)

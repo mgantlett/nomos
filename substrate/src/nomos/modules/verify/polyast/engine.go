@@ -14,6 +14,8 @@ const (
 	langTypeScript = "typescript"
 	langJavaScript = "javascript"
 	langRust       = "rust"
+	langRattle     = "rattle"
+	langBlood      = "blood"
 	langPython     = "python"
 	langRuby       = "ruby"
 	langPHP        = "php"
@@ -43,12 +45,7 @@ func NewPolyglotASTEngine(_ context.Context) (*PolyglotASTEngine, error) {
 }
 
 // Close satisfies deterministic resource lifecycle contracts as a zero-allocation no-op.
-func (e *PolyglotASTEngine) Close(_ context.Context) error {
-	if e == nil {
-		return nil
-	}
-	return nil
-}
+func (e *PolyglotASTEngine) Close(_ context.Context) error { return nil }
 
 // EvaluateJavaAST verifies Java source syntax, delimiter balance, and function metrics in pure Go (@intent polyglot_ast_gate_spec.md #PolyglotASTEngine).
 func EvaluateJavaAST(ctx context.Context, filePath string, content []byte) (*GateEvaluationReport, error) {
@@ -153,6 +150,8 @@ var extToLangMap = map[string]string{
 	".rb":     langRuby,
 	".rake":   langRuby,
 	".rs":     langRust,
+	".rt":     langRattle,
+	".blood":  langBlood,
 	".c":      "c",
 	".h":      "c",
 	".cpp":    "cpp",
@@ -177,6 +176,9 @@ var extToLangMap = map[string]string{
 func DetectLanguage(filePath string) string {
 	if lang, _, ok := ResolveEmbeddedTemplateLanguage(filePath); ok {
 		return lang
+	}
+	if b := strings.ToLower(filepath.Base(filePath)); b == "package.blood" || b == "workspace.blood" {
+		return ""
 	}
 	return extToLangMap[strings.ToLower(filepath.Ext(filePath))]
 }

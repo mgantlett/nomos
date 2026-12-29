@@ -157,7 +157,7 @@ func TestOpenCoreDocLanguageAndEngineParity(t *testing.T) {
 		t.Fatalf("expected 12 core polyglot language families including PHP, got %d (hasPHP=%v)", familyCount, hasPHP)
 	}
 	repoRoot := filepath.Join("..", "..")
-	staleLangRe := regexp.MustCompile(`(?i)\b11[- ]languages?\b`)
+	staleLangRe := regexp.MustCompile(`(?i)\b(11|14)[- ]languages?\b`)
 	docPaths := []string{
 		"README.md",
 		"CAPABILITIES.md",

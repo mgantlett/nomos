@@ -129,7 +129,7 @@ func IsUnitRootManifestFile(baseName string) bool {
 	switch strings.ToLower(strings.TrimSpace(baseName)) {
 	case "skill.md", "persona.md", "bundle.json", "plugin.json",
 		"package.json", "cargo.toml", "pyproject.toml",
-		"go.mod", "composer.json", "gemfile":
+		"go.mod", "composer.json", "gemfile", "package.blood":
 		return true
 	default:
 		return false

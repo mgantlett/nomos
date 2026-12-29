@@ -25,7 +25,7 @@ var (
 // ValidateRubySyntax checks balanced delimiters and block/end structure in Ruby source files.
 func ValidateRubySyntax(filePath string, content []byte) error {
 	cleaned := stripRubyLiterals(string(content))
-	if err := checkBalancedDelimiters("ruby", cleaned, filePath); err != nil {
+	if err := validateCleanedBraceSyntax("ruby", filePath, cleaned); err != nil {
 		return err
 	}
 	depth := 0
@@ -84,20 +84,7 @@ func buildRubyMethodMetric(filePath string, origLines, cleanLines []string, sp f
 	origBody := origLines[sp.startIdx : sp.endIdx+1]
 	loc := sp.endIdx - sp.startIdx + 1
 	deep := computePolyglotDeepMetrics("ruby", sp.name, cleanHeader, maskedBody, loc)
-	return FunctionMetric{
-		File:           filePath,
-		Line:           sp.startIdx + 1,
-		Name:           sp.name,
-		Complexity:     calculateRubyComplexity(maskedBody),
-		Cognitive:      deep.Cognitive,
-		MaxNesting:     deep.MaxNesting,
-		NPath:          deep.NPath,
-		Exits:          deep.Exits,
-		TrivialWrapper: deep.TrivialWrapper,
-		LOC:            loc,
-		Documented:     hasDoc,
-		EmptyBlock:     isRubyEmptyBody(origBody),
-	}
+	return deep.toFunctionMetric(filePath, sp.startIdx+1, sp.name, calculateRubyComplexity(maskedBody), loc, hasDoc, isRubyEmptyBody(origBody))
 }
 
 func isRubyEndlessDef(cleanLine string) bool {
@@ -171,15 +158,9 @@ func checkRubyDoc(lines []string, startIdx int) bool {
 }
 
 var rubyBranchTokens = []string{
-	" if ", "\tif ", ";if ",
-	" unless ", "\tunless ",
-	" elsif ", "\telsif ",
-	" when ", "\twhen ",
-	" while ", "\twhile ",
-	" until ", "\tuntil ",
-	" for ", "\tfor ",
-	" rescue", "\trescue",
-	"&&", "||", " and ", " or ", " ? ",
+	" if ", "\tif ", ";if ", " unless ", "\tunless ", " elsif ", "\telsif ",
+	" when ", "\twhen ", " while ", "\twhile ", " until ", "\tuntil ",
+	" for ", "\tfor ", " rescue", "\trescue", "&&", "||", " and ", " or ", " ? ",
 }
 
 func calculateRubyComplexity(cleanBodyLines []string) int {
@@ -245,14 +226,7 @@ func stripRubyLiterals(src string) string {
 			continue
 		}
 		if pre[i] == '"' || pre[i] == '\'' {
-			end := advanceUntilQuoteClose(pre, i, pre[i])
-			span := pre[i+1:]
-			if end < len(pre) {
-				span = pre[i+1 : end]
-			}
-			out.WriteByte(' ')
-			out.WriteString(strings.Repeat("\n", strings.Count(span, "\n")))
-			i = end
+			i = copyQuotedNewlines(pre, i, pre[i], &out)
 			continue
 		}
 		out.WriteByte(pre[i])

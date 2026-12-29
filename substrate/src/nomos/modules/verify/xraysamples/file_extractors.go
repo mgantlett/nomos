@@ -263,7 +263,7 @@ func stubRegexForLang(lang string) *regexp.Regexp {
 	switch lang {
 	case "python":
 		return stubPyRe
-	case "rust":
+	case "rust", "rattle":
 		return stubRustRe
 	case "typescript", "javascript", "svelte":
 		return stubTSRe

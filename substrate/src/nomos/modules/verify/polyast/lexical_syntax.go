@@ -20,9 +20,13 @@ var (
 	phpSkipRe     = regexp.MustCompile(`->\s*(?:markTestSkipped|markTestIncomplete)\s*\(`)
 )
 
+func isRustLikeCharLang(lang string) bool {
+	return lang == langRust || lang == langRattle || lang == langBlood
+}
+
 // ValidateBraceSyntax verifies balanced braces, parentheses, and brackets outside comments and string literals.
 func ValidateBraceSyntax(lang, filePath string, content []byte) error {
-	return validateCleanedBraceSyntax(lang, filePath, StripCLikeLiterals(string(content), lang != langRust))
+	return validateCleanedBraceSyntax(lang, filePath, StripCLikeLiterals(string(content), !isRustLikeCharLang(lang)))
 }
 
 func validateCleanedBraceSyntax(lang, filePath, cleaned string) error {
@@ -65,6 +69,12 @@ func StripCLikeLiterals(src string, singleQuoteStrings bool) string {
 		if next, ok := skipCLikeComment(src, i, &out); ok {
 			i = next
 			continue
+		}
+		if !singleQuoteStrings {
+			if next, ok := skipRustRawStringSpan(src, i, &out); ok {
+				i = next
+				continue
+			}
 		}
 		if singleQuoteStrings {
 			if next, ok := skipRegexLiteralSpan(src, i, out.String()); ok {
@@ -147,16 +157,6 @@ func skipQuotedSpan(src string, i int, singleQuoteStrings bool) (int, bool) {
 	return advanceUntilQuoteClose(src, i, ch), true
 }
 
-func skipRustCharLiteral(src string, i int) (int, bool) {
-	if i+2 < len(src) && src[i+2] == '\'' && src[i+1] != '\\' {
-		return i + 2, true
-	}
-	if i+3 < len(src) && src[i+1] == '\\' && src[i+3] == '\'' {
-		return i + 3, true
-	}
-	return i, false
-}
-
 func advanceUntilQuoteClose(src string, i int, quote byte) int {
 	for j := i + 1; j < len(src); j++ {
 		if src[j] == '\\' {
@@ -173,39 +173,13 @@ func advanceUntilQuoteClose(src string, i int, quote byte) int {
 // ValidatePythonSyntax checks balanced delimiters and complete function headers in Python source.
 func ValidatePythonSyntax(filePath string, content []byte) error {
 	cleaned := StripPythonLiterals(string(content))
-	if err := checkBalancedDelimiters("python", cleaned, filePath); err != nil {
+	if err := validateCleanedBraceSyntax("python", filePath, cleaned); err != nil {
 		return err
 	}
 	for _, loc := range pyDefCheckRe.FindAllStringIndex(cleaned, -1) {
 		if !hasValidPySignatureEnd(cleaned[loc[1]-1:]) {
 			return fmt.Errorf("python syntax error: malformed function declaration in %s", filePath)
 		}
-	}
-	return nil
-}
-
-var pyDelimiterWeights = map[rune][3]int{
-	'(': {1, 0, 0}, ')': {-1, 0, 0},
-	'[': {0, 1, 0}, ']': {0, -1, 0},
-	'{': {0, 0, 1}, '}': {0, 0, -1},
-}
-
-func checkBalancedDelimiters(lang, cleaned, filePath string) error {
-	var counts [3]int
-	for _, ch := range cleaned {
-		w, ok := pyDelimiterWeights[ch]
-		if !ok {
-			continue
-		}
-		for idx := 0; idx < 3; idx++ {
-			counts[idx] += w[idx]
-			if counts[idx] < 0 {
-				return fmt.Errorf("%s syntax error: unbalanced closing delimiter in %s", lang, filePath)
-			}
-		}
-	}
-	if counts != [3]int{0, 0, 0} {
-		return fmt.Errorf("%s syntax error: unclosed delimiter in %s", lang, filePath)
 	}
 	return nil
 }
@@ -337,7 +311,7 @@ func DetectSkippedTests(lang string, content []byte) []string {
 	case "ruby":
 		cleaned = stripRubyLiterals(string(content))
 	default:
-		cleaned = StripCLikeLiterals(string(content), lang != "rust")
+		cleaned = StripCLikeLiterals(string(content), !isRustLikeCharLang(lang))
 	}
 
 	re := skipRegexForLang(lang)
@@ -362,7 +336,7 @@ func skipRegexForLang(lang string) *regexp.Regexp {
 		return pySkipRe
 	case "ruby":
 		return rbSkipRe
-	case "rust":
+	case "rust", "rattle":
 		return rsSkipRe
 	case "java", "kotlin":
 		return jvmSkipRe

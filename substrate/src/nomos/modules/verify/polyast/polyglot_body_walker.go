@@ -41,28 +41,17 @@ func locateTSFuncBody(cleanLines []string, startIdx int) (bodyBounds, error) {
 		return bodyBounds{bodyLine: startIdx, endIdx: startIdx}, nil
 	}
 	if isExpr {
-		return bodyBounds{
-			bodyLine:   pos.line,
-			bodyCol:    pos.col,
-			endIdx:     walkExpressionArrowEnd(cleanLines, pos),
-			isExprBody: true,
-			found:      true,
-		}, nil
+		return bodyBounds{pos.line, pos.col, walkExpressionArrowEnd(cleanLines, pos), true, true}, nil
 	}
 	endPos, closed := walkBalancedPair(cleanLines, pos, '{', '}')
 	if !closed {
 		return bodyBounds{}, fmt.Errorf("unclosed block in typescript/javascript (syntax error)")
 	}
-	return bodyBounds{
-		bodyLine: pos.line,
-		bodyCol:  pos.col,
-		endIdx:   endPos.line,
-		found:    true,
-	}, nil
+	return bodyBounds{pos.line, pos.col, endPos.line, false, true}, nil
 }
 
-func locateBraceFuncBody(cleanLines []string, startIdx int) bodyBounds {
-	pos, ok := findBraceBodyStart(cleanLines, startIdx)
+func locateBraceFuncBody(cleanLines []string, startIdx int, skipContracts bool) bodyBounds {
+	pos, ok := findBraceBodyStart(cleanLines, startIdx, skipContracts)
 	if !ok {
 		return bodyBounds{bodyLine: startIdx, endIdx: startIdx}
 	}
@@ -70,12 +59,7 @@ func locateBraceFuncBody(cleanLines []string, startIdx int) bodyBounds {
 	if !closed {
 		endPos.line = len(cleanLines) - 1
 	}
-	return bodyBounds{
-		bodyLine: pos.line,
-		bodyCol:  pos.col,
-		endIdx:   endPos.line,
-		found:    true,
-	}
+	return bodyBounds{pos.line, pos.col, endPos.line, false, true}
 }
 
 func findTSBodyStart(cleanLines []string, startIdx int) (linePos, bool, bool) {
@@ -215,28 +199,63 @@ func classifyArrowBodyStart(cleanLines []string, start linePos) (linePos, bool, 
 	return pos, cleanLines[pos.line][pos.col] != '{', true
 }
 
-func findBraceBodyStart(cleanLines []string, startIdx int) (linePos, bool) {
-	l, c, foundParen := startIdx, 0, false
-	limit := min(len(cleanLines), startIdx+16)
+var contractClauseKeywords = makePolyWordSet("needs fails requires ensures invariant decreases modifies reads opens ghost panics_only_if spec always")
+
+func precededByContractKeyword(cleanLines []string, l, c int) bool {
+	head := strings.TrimSpace(cleanLines[l][:c])
+	if head == "" && l > 0 {
+		head = strings.TrimSpace(cleanLines[l-1])
+	}
+	fields := strings.Fields(head)
+	if len(fields) == 0 {
+		return false
+	}
+	last := strings.TrimRight(fields[len(fields)-1], ":=")
+	return contractClauseKeywords[last] || (len(fields) >= 2 && contractClauseKeywords[fields[len(fields)-2]])
+}
+
+func findBraceBodyStart(cleanLines []string, startIdx int, skipContracts bool) (linePos, bool) {
+	l, c, foundParen, lookahead := startIdx, 0, false, 16
+	if skipContracts {
+		lookahead = 48
+	}
+	limit := min(len(cleanLines), startIdx+lookahead)
 	for l < limit {
-		line := cleanLines[l]
-		for c < len(line) {
-			if !foundParen && line[c] == '(' {
-				after, ok := skipBalancedPair(cleanLines, linePos{line: l, col: c}, '(', ')')
-				if !ok || after.line >= limit {
-					return linePos{}, false
-				}
-				l, c, foundParen, line = after.line, after.col, true, cleanLines[after.line]
-				continue
-			}
-			if foundParen && (line[c] == '{' || line[c] == ';') {
-				return linePos{line: l, col: c}, line[c] == '{'
-			}
-			c++
+		next, found, done := stepBraceBodyLine(cleanLines, l, c, limit, &foundParen, skipContracts)
+		if done {
+			return next, found
 		}
-		l, c = l+1, 0
+		l, c = next.line, next.col
 	}
 	return linePos{}, false
+}
+
+func stepBraceBodyLine(
+	cleanLines []string,
+	l, c, limit int,
+	foundParen *bool,
+	skipContracts bool,
+) (linePos, bool, bool) {
+	line := cleanLines[l]
+	for c < len(line) {
+		if !*foundParen && line[c] == '(' {
+			after, ok := skipBalancedPair(cleanLines, linePos{line: l, col: c}, '(', ')')
+			*foundParen = true
+			return after, false, !ok || after.line >= limit
+		}
+		if *foundParen && line[c] == '{' {
+			if skipContracts && precededByContractKeyword(cleanLines, l, c) {
+				after, ok := skipBalancedPair(cleanLines, linePos{line: l, col: c}, '{', '}')
+				return after, false, !ok || after.line >= limit
+			}
+			return linePos{line: l, col: c}, true, true
+		}
+		if *foundParen && line[c] == ';' {
+			return linePos{line: l, col: c}, false, true
+		}
+		c++
+	}
+	return linePos{line: l + 1}, false, false
 }
 
 func skipBalancedPair(cleanLines []string, openPos linePos, openCh, closeCh byte) (linePos, bool) {
